@@ -27,6 +27,8 @@ Run everything from this folder: `python <script>.py`.
 | `test_openworld_spawn.py` | `L_OpenWorld`: the runner spawns on the ground with no component warnings. |
 | `test_openworld_zones.py` | `L_OpenWorld`: a valley kicker launches the runner; the plain's half-pipe sends it back. |
 | `test_openworld_gameplay.py` | `L_OpenWorld`: start rings counted, canyon boost pad, mountain spring. |
+| `test_ball_kicker.py` + `analyze_ball_log.py <from> <to>` | Ball rolling over valley kicker 1, frame by frame (needs `debug_spinball_hook`, `debug_hold_forward` and `debug_surface_log` **on**, then **off**). The analyzer prints the logged frames between two distances along the ramp. |
+| `audit_duplicates.py` | Lists actors sharing a label (load the whole World Partition map first). |
 | `test_downhill_feel.py` | Speed over 6 s with the stick held, downhill vs flat. Needs `debug_hold_forward.py on` first (and `off` afterwards). |
 
 > Teleporting far away in Play: World Partition needs a moment to stream the terrain in. The open-world tests re-place the runner until it stands on the ground; a runner that "falls forever" right after a teleport is a test artifact, not a hole in the map.

@@ -262,6 +262,17 @@ New profile field `OverspeedDecay` (cm/s², category `Movement|Ground`): "How fa
 
 **Tested** (stick held via `debug_hold_forward.py`): valley road 1500 → ≈4000 cm/s in 6.5 s; flat plain stays at 1500.
 
+### Ball collisions at the end of ramps (task 11, after play-testing)
+
+Play-test feedback: "as a ball, at the end of a ramp, there are collisions". Three causes found with a frame-by-frame log (`test_ball_kicker.py` + `analyze_ball_log.py`):
+1. **The ball can't walk off ledges.** CharacterMovement's `Can Walk Off Ledges When Crouching` is off by default, and rolling = crouched, so the ramp's lip acted like a wall (1496 → 203 cm/s in one frame, then stuck on the edge). Turned **on** in `BP_RunnerCharacter` (CharacterMovement).
+2. **Crouched speed cap.** Crouched characters are capped by `MaxWalkSpeedCrouched` (default 300). `ApplyMovementProfile` and `UpdateSpeedCap` now set it to the same value as `MaxWalkSpeed`.
+3. **Flat-board ramps on a slope** made a sudden angle change at the entry (a bump). Ramps are now **curved**: 6 segments bending from the ground's slope to the launch angle (`levelkit.ramp`).
+
+After the fixes: the ball climbs the curved kicker smoothly, leaves the lip at ≈1500 cm/s and flies.
+
+> Testing note: with *Use Less CPU when in Background* on, Play runs at ~4 FPS when the editor isn't focused, which creates fake collisions (5 m per frame on a curved ramp). Run `editor_allow_background_play.py` before physics tests. It was switched back on afterwards.
+
 **Tested** (task 8): Play spawns `BP_RunnerCharacter` on the plateau (z ≈ 121 m), walking, no component warnings (`tools/ue_mcp/test_openworld_spawn.py`).
 
 ## Level design notes

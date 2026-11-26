@@ -48,22 +48,36 @@ def box(label, folder, centre, size, pitch=0.0, yaw=0.0, roll=0.0, material=MAT_
     return place(CUBE, label, folder, centre, (pitch, yaw, roll), (size[0] / 100, size[1] / 100, size[2] / 100), material)
 
 
-def ramp(label, folder, x, y, yaw, length=2000, rise=300, width=1200, thickness=60):
-    """Kicker ramp starting on the ground at (x, y), rising `rise` over `length` along yaw. Follows the ground slope."""
-    ex, ey = x + _rot(length, 0, yaw)[0], y + _rot(length, 0, yaw)[1]
-    z0, z1 = ground_z(x, y) - 20, ground_z(ex, ey) + rise   # start 20 cm under the terrain: no lip to catch on
-    pitch = math.degrees(math.atan2(z1 - z0, length))
-    # top surface from (x,y,z0) to (ex,ey,z1); push the box centre down by half its thickness
-    nx, nz = -math.sin(math.radians(pitch)), math.cos(math.radians(pitch))
-    cx, cy, cz = (x + ex) / 2, (y + ey) / 2, (z0 + z1) / 2
-    hx, hy = _rot(nx * thickness / 2, 0, yaw)
-    seg = math.hypot(length, z1 - z0)
-    box(label, folder, (cx - hx, cy - hy, cz - nz * thickness / 2), (seg, width, thickness), pitch, yaw)
-    # support block under the high end so it doesn't float
-    sx, sy = x + _rot(length - 150, 0, yaw)[0], y + _rot(length - 150, 0, yaw)[1]
-    gz = ground_z(sx, sy)
-    if z1 - gz > 100:
-        box(label + "_Support", folder, (sx, sy, (gz + z1) / 2 - 50), (300, width, z1 - gz), 0, yaw)
+def ramp(label, folder, x, y, yaw, length=2000, rise=300, width=1200, thickness=60, segments=6):
+    """Curved kicker: starts tangent to the ground at (x, y) and bends up to its launch angle over `length`,
+    ending `rise` above the ground. Curved (not a flat board) so the runner never meets a sudden angle change,
+    which CharacterMovement would turn into a speed-killing bump."""
+    def gz_at(d):
+        px, py = _rot(d, 0, yaw)
+        return ground_z(x + px, y + py)
+    start_slope = math.atan2(gz_at(100) - gz_at(0), 100)                 # ground slope where the ramp starts
+    end_h = gz_at(length) + rise                                          # height of the lip
+    # pick the launch angle so a circular-ish bend from start_slope reaches end_h at `length`
+    end_slope = 2 * math.atan2(end_h - gz_at(0), length) - start_slope
+    pts = [(0.0, gz_at(0) - 20)]                                          # 20 cm under the terrain: no lip
+    for i in range(1, segments + 1):
+        a0 = start_slope + (end_slope - start_slope) * (i - 1) / segments
+        a1 = start_slope + (end_slope - start_slope) * i / segments
+        a = (a0 + a1) / 2
+        d0, z0 = pts[-1]
+        step = length / segments
+        pts.append((d0 + step, z0 + step * math.tan(a)))
+        seg = math.hypot(step, step * math.tan(a)) * 1.04                 # 4 % overlap hides seams
+        nx, nz = -math.sin(a), math.cos(a)
+        cd, cz = d0 + step / 2 - nx * thickness / 2, z0 + step * math.tan(a) / 2 - nz * thickness / 2
+        cx, cy = _rot(cd, 0, yaw)
+        box(f"{label}_{i}", folder, (x + cx, y + cy, cz), (seg, width, thickness), math.degrees(a), yaw)
+    # support block under the lip, kept 1 m below the ramp surface so it can never stick out
+    lip_d, lip_z = pts[-1]
+    sx, sy = _rot(lip_d - 200, 0, yaw)
+    g = gz_at(lip_d - 200)
+    if lip_z - 100 - g > 100:
+        box(label + "_Support", folder, (x + sx, y + sy, (g + lip_z - 100) / 2 - 50), (300, width * 0.8, lip_z - 100 - g + 100), 0, yaw)
 
 
 def quarter_pipe(label, folder, x, y, yaw, radius=800, width=2000, segments=16, thickness=40, z=None):
