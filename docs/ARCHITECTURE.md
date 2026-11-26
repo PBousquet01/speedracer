@@ -6,9 +6,12 @@ Who owns what. Update this file every time a system is added or changed.
 
 ```
 BP_RunnerGameMode ──spawns──▶ BP_RunnerCharacter   (child of the template's BP_ThirdPersonCharacter)
-                                 └─ MomentumMovement : AC_MomentumMovement
-                                        └─ reads ─▶ DA_MovementProfile_Default (PDA_MovementProfile)
-                                        └─ writes ─▶ CharacterMovement (engine component)
+                                 ├─ MomentumMovement : AC_MomentumMovement
+                                 │      ├─ reads ─▶ DA_MovementProfile_Default (PDA_MovementProfile)
+                                 │      └─ writes ─▶ CharacterMovement: speeds, friction, slope impulse
+                                 └─ SurfaceAlignment : AC_SurfaceAlignment
+                                        ├─ reads ─▶ DA_SurfaceAlignment_Default (PDA_SurfaceAlignmentProfile)
+                                        └─ writes ─▶ CharacterMovement: gravity direction
 ```
 
 Data flow: **Input → Character → Components → CharacterMovement**. Lower layers never reference higher ones.
@@ -22,7 +25,9 @@ Data flow: **Input → Character → Components → CharacterMovement**. Lower l
 | `PDA_MovementProfile` | `Game/Movement` | *Class* of the movement tuning data (the fields below). |
 | `DA_MovementProfile_Default` | `Game/Data` | *Values* used by the runner. **Tune the game feel here.** |
 | `AC_MomentumMovement` | `Game/Movement` | Applies the movement profile at BeginPlay. Every tick: slope acceleration while on the ground, and a hard top-speed cap. |
-| `L_Sandbox` | `Game/Maps` | Copy of the template level, uses `BP_RunnerGameMode`. Editor startup map and game default map. Has a 20° ramp (`TestRamp_20deg`, outliner folder `Test`) at Y = -4000. |
+| `AC_SurfaceAlignment` | `Game/Movement` | Every tick: on the ground, gravity points into the surface underfoot (walls, loops, ceilings). Too slow on a steep surface → gravity snaps back to world-down and the runner falls. In the air, gravity smoothly returns to world-down. |
+| `PDA_SurfaceAlignmentProfile` / `DA_SurfaceAlignment_Default` | `Game/Movement` / `Game/Data` | Tuning of surface alignment (fields below). |
+| `L_Sandbox` | `Game/Maps` | Copy of the template level, uses `BP_RunnerGameMode`. Editor startup map and game default map. Test geometry in outliner folder `Test`: 20° ramp (`TestRamp_20deg`, Y = -4000), runway (`TestRunway`, Y = 4000) and a 6 m radius loop (`TestLoop_01..31`, centred at X = 1000 on the runway). |
 
 ## PDA_MovementProfile — fields
 
@@ -35,6 +40,7 @@ Data flow: **Input → Character → Components → CharacterMovement**. Lower l
 | `JumpZVelocity` | cm/s | 900 | Initial upward speed of a jump. Higher = higher jump. |
 | `AirControl` | 0–1 | 0.35 | How much the stick can steer the runner in the air. |
 | `GravityScale` | × gravity | 1.75 | Multiplier on world gravity. Higher = snappier, less floaty jumps. |
+| `BrakingFriction` | — | 0.5 | Friction used only when the stick is released. Low = long coasting, keeps momentum. (Replaces UE's default of 2 × GroundFriction, which stopped the runner almost instantly.) |
 | `TopSpeed` | cm/s | 6000 | Absolute speed cap (slopes included). Keeps physics stable at very high speed. |
 | `SlopeGravityMultiplier` | × gravity | 1.0 | How strongly slopes speed you up downhill and slow you down uphill. 0 = slopes have no effect. |
 | Category | | | `Movement|Ground` (MaxRunSpeed, Acceleration, BrakingDeceleration, GroundFriction, TopSpeed), `Movement|Air` (JumpZVelocity, AirControl, GravityScale), `Movement|Slope` (SlopeGravityMultiplier) |
@@ -51,14 +57,49 @@ Data flow: **Input → Character → Components → CharacterMovement**. Lower l
 | `EventBeginPlay` | event | Caches CharacterMovement, then applies the profile. If the owner isn't a Character: warning + tick disabled. |
 | `EventTick` | event | On the ground → ApplySlopeAcceleration. Always → ClampToTopSpeed. |
 
-**How the slope physics works** (for the oral defense): gravity `g` is split in two. The part pushing *into* the floor is cancelled by the floor; the part *along* the floor (`ProjectVectorOnToPlane(g, floorNormal)`) is what a real ball would feel. We add it to the velocity every frame (`AddImpulse` with *Velocity Change*). Using the movement component's gravity *direction* (not a hard-coded "down") means this keeps working when gravity is rotated for loops in task 3.
+**How the slope physics works** (for the oral defense): gravity `g` is split in two. The part pushing *into* the floor is cancelled by the floor; the part *along* the floor (`ProjectVectorOnToPlane(g, floorNormal)`) is what a real ball would feel. We add it to the velocity every frame (`AddImpulse` with *Velocity Change*). It deliberately uses **world** gravity `(0, 0, GravityZ)`, not the character's rotated gravity: that way climbing a loop costs speed and coming down gives it back, like real physics.
 
 **Comment boxes to add**
 - `ApplyMovementProfile`: around *Is Valid*: "Guard: a profile must be assigned on the component." Around the *Set…* chain: "Copy each tuning value onto CharacterMovement. Data lives in the Data Asset, not here (Open/Closed)."
 - `ApplySlopeAcceleration`: around *Get Current Floor → Break Hit Result*: "Floor normal under the runner." Around *Gravity Direction × |Gravity Z|*: "Gravity vector, works with rotated gravity." Around *Project Vector On To Plane → Add Impulse*: "Keep only the part of gravity along the floor and add it to the velocity."
 - `EventGraph`: around BeginPlay: "Cache the movement component once." Around Tick: "Slopes only matter on the ground; the speed cap always applies."
 
-**Tested** (task 2): same start speed 1000 cm/s, no input, after 0.5 s → downhill 774, flat 0, uphill ≈ 0 (starts sliding back).
+**Tested** (task 2): same start speed 1000 cm/s, no input, after 0.5 s → downhill 774, flat 0, uphill ≈ 0 (starts sliding back). *(Measured before BrakingFriction was added in task 3.)*
+
+## AC_SurfaceAlignment
+
+| Member | Kind | Tooltip text |
+|---|---|---|
+| `SurfaceProfile` | variable (`PDA_SurfaceAlignmentProfile`, instance editable, category `Surface`) | Tuning values for wall and loop running. Required. |
+| `CharacterMovement` | variable (private) | Owner's CharacterMovement, cached at BeginPlay. |
+| `ComputeTargetGravityDirection → TargetDirection` | function | The gravity direction we want this frame: into the floor while on the ground, world-down in the air or when too slow on a steep surface. |
+| `UpdateGravityDirection(DeltaSeconds)` | function | On the ground: snaps gravity to the target. In the air: blends towards it at AirRealignSpeed. |
+| `EventBeginPlay` | event | Checks the profile, caches CharacterMovement. Disables tick with a warning if something is missing. |
+| `EventTick` | event | Calls UpdateGravityDirection. |
+
+### PDA_SurfaceAlignmentProfile — fields (category `Surface`)
+
+| Field | Unit | Default | Tooltip text |
+|---|---|---|---|
+| `MinWallRunSpeed` | cm/s | 900 | Below this speed the runner can't stick to steep surfaces and falls off. |
+| `SteepSurfaceAngle` | degrees | 50 | Surfaces tilted more than this from horizontal count as walls (they need MinWallRunSpeed). |
+| `AirRealignSpeed` | — | 4 | How fast gravity returns to straight down while airborne. Higher = snappier. |
+
+**How it works** (oral defense): since UE 5.4, CharacterMovement supports any gravity direction, and "walkable" is judged relative to that gravity. Each frame on the ground we set gravity = `-floorNormal`. On a smooth curve (loop, quarter-pipe) every next piece of floor is only a few degrees steeper than the current one, so it stays walkable and the runner follows the curve all the way round. A sharp 90° corner is *not* followed. That's intended: level design uses curved transitions, as in the genre.
+
+**Comment boxes to add**
+- `ComputeTargetGravityDirection`: around *Is Moving On Ground → Return world down*: "In the air: let gravity go back to normal." Around *Dot / Cos / Vector Length / AND*: "Steep and too slow → fall off." Last return: "Stick to the surface: gravity points into it."
+- `UpdateGravityDirection`: around the *True* branch: "On the ground: follow the surface instantly." Around the *False* branch: "In the air: blend back smoothly."
+
+**Tested** (task 3, no input, starting at the bottom of the 6 m loop):
+- 4500 cm/s → full loop. On the ceiling gravity points up (0, 0, 1), and the runner comes back down the far side at ≈1300 cm/s.
+- 3000 cm/s → climbs past vertical (≈110°), slows below MinWallRunSpeed, falls off.
+
+## Test scripts (`tools/ue_mcp/`)
+
+Python scripts that drive the editor through its MCP server (see `ue.py`). Useful ones: `t2_f.py` (slope test), `t3_e.py <speed>` (loop trajectory), `t3_h.py <speed>` (coasting on flat ground), `t3_i.py on|off` (temporary per-frame debug log in AC_SurfaceAlignment), `t3_j.py <speed>` (loop run with per-frame log; needs `t3_i.py on`).
+
+> PIE tests run with the editor in the background, so *Editor Preferences → Performance → Use Less CPU when in Background* was turned **off**. Otherwise PIE drops to ~3 FPS and the physics tests are meaningless.
 
 ## Known tool limitations (MCP)
 
