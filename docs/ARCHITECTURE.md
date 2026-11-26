@@ -9,9 +9,15 @@ BP_RunnerGameMode ──spawns──▶ BP_RunnerCharacter   (child of the templ
                                  ├─ MomentumMovement : AC_MomentumMovement
                                  │      ├─ reads ─▶ DA_MovementProfile_Default (PDA_MovementProfile)
                                  │      └─ writes ─▶ CharacterMovement: speeds, friction, slope impulse
-                                 └─ SurfaceAlignment : AC_SurfaceAlignment
-                                        ├─ reads ─▶ DA_SurfaceAlignment_Default (PDA_SurfaceAlignmentProfile)
-                                        └─ writes ─▶ CharacterMovement: gravity direction
+                                 ├─ SurfaceAlignment : AC_SurfaceAlignment
+                                 │      ├─ reads ─▶ DA_SurfaceAlignment_Default (PDA_SurfaceAlignmentProfile)
+                                 │      └─ writes ─▶ CharacterMovement: gravity direction
+                                 ├─ AbilitySystem : AC_AbilitySystem ── owns & ticks ─▶ BP_AbilityBase instances
+                                 │                                                    └─ BP_Ability_SpinBall (reads DA_SpinBall_Default)
+                                 │                                                         └─ calls MomentumMovement.SwitchMovementProfile(DA_MovementProfile_Rolling)
+                                 └─ SpinBallVisual : StaticMeshComponent (sphere, hidden, tag "SpinBallVisual")
+
+Input: IMC_Runner (added on possession) ─ IA_Spin (Left Shift / gamepad B) ─ Started ▶ SpinBallAbility.TryActivate, Completed ▶ SpinBallAbility.End
 ```
 
 Data flow: **Input → Character → Components → CharacterMovement**. Lower layers never reference higher ones.
@@ -95,9 +101,56 @@ Data flow: **Input → Character → Components → CharacterMovement**. Lower l
 - 4500 cm/s → full loop. On the ceiling gravity points up (0, 0, 1), and the runner comes back down the far side at ≈1300 cm/s.
 - 3000 cm/s → climbs past vertical (≈110°), slows below MinWallRunSpeed, falls off.
 
+## Abilities (task 4)
+
+### Design: template method
+`BP_AbilityBase` (a plain Object, not an actor) owns the **lifecycle**, subclasses only fill in **hooks**. This is Open/Closed: a new move (spin dash, homing attack…) is a new subclass, existing code is never touched.
+
+| BP_AbilityBase member | Kind | Tooltip text |
+|---|---|---|
+| `OwnerCharacter` | variable | The character this ability acts on. Set by Initialize. |
+| `bIsActive` | variable | True while the ability is running. |
+| `Initialize(InOwner)` | function | Called once by AC_AbilitySystem when the ability is granted. |
+| `TryActivate → bActivated` | function | Starts the ability if it isn't running and CanActivate allows it. **Do not override.** |
+| `End` | function | Stops the ability if it is running. **Do not override.** |
+| `TickAbility(DeltaSeconds)` | function | Called every frame by AC_AbilitySystem; forwards to OnTick while active. **Do not override.** |
+| `CanActivate → bCanActivate` | hook (function) | Override: return false to refuse activation. Base: always true. |
+| `OnActivated` / `OnEnded` / `OnTick(DeltaSeconds)` | hooks (events in subclasses) | Override: what the ability does when it starts / stops / each frame while active. Base: nothing. |
+
+| AC_AbilitySystem member | Kind | Tooltip text |
+|---|---|---|
+| `Abilities` | variable (array of BP_AbilityBase) | Abilities granted to the owner. |
+| `GrantAbility(Ability)` | function | Initializes the ability with the owning Character and adds it to Abilities. |
+| `EventTick` | event | Calls TickAbility on every granted ability. |
+
+### BP_Ability_SpinBall
+| Member | Kind | Tooltip text |
+|---|---|---|
+| `Config` | variable (`PDA_SpinBallConfig`, default `DA_SpinBall_Default`) | Tuning of the spin ball. |
+| `MomentumMovement`, `PreviousProfile`, `BallVisual` | variables (private) | Cached on activation so the ability can restore everything when it ends. |
+| `CanActivate` (override) | function | Only on the ground and at MinRollSpeed or more. |
+| `OnActivated` | event | Swap the movement profile for the rolling one, crouch (smaller capsule), hide the body, show the ball. |
+| `OnEnded` | event | Restore the previous movement profile, stand up, show the body, hide the ball. |
+| `OnTick` | event | End below MinRollSpeed; otherwise spin the ball according to speed (angle = distance / radius). |
+
+`PDA_SpinBallConfig` fields (category `SpinBall`): `RollingProfile` (movement profile used while rolling, default `DA_MovementProfile_Rolling`), `MinRollSpeed` (cm/s, 300: below this you can't start rolling and the roll ends), `BallRadius` (cm, 45: used to spin the ball at the right rate).
+
+`DA_MovementProfile_Rolling` = default profile with Acceleration 300 (steering only), GroundFriction 0.5, BrakingDeceleration 150, BrakingFriction 0.1, SlopeGravityMultiplier 1.6.
+
+`AC_MomentumMovement.SwitchMovementProfile(NewProfile)`: tooltip "Use another movement profile from now on (e.g. rolling) and apply it immediately."
+
+Runner changes: CharacterMovement `Can Crouch` = true, `Crouched Half Height` = 45 (ball-sized capsule).
+
+**Comment boxes to add**
+- `BP_AbilityBase.TryActivate`: "Template method: lifecycle lives here, subclasses only override the hooks."
+- `BP_Ability_SpinBall` EventGraph: one box per event: "Start rolling: swap profile, shrink, show ball", "Stop rolling: restore everything", "Too slow → stop. Otherwise spin the ball: angle = distance / radius."
+- `BP_RunnerCharacter` EventGraph: around BeginPlay: "Create and grant abilities (composition root)." Around Possessed: "Our extra input mapping (IA_Spin)." Around IA_Spin: "Hold to roll, release to stand."
+
+**Tested** (task 4, runway, 2500 cm/s, ability auto-activated by a temporary hook): on activation friction 4 → 0.5, braking friction 0.5 → 0.1, crouched, ball visible, body hidden. Coasting deceleration went from ≈1600 to ≈230 cm/s². Below 300 cm/s the ability ended by itself and everything was restored. *The Shift key itself couldn't be pressed by the tools: please check it in Play (hold Shift while running).*
+
 ## Test scripts (`tools/ue_mcp/`)
 
-Python scripts that drive the editor through its MCP server (see `ue.py`). Useful ones: `t2_f.py` (slope test), `t3_e.py <speed>` (loop trajectory), `t3_h.py <speed>` (coasting on flat ground), `t3_i.py on|off` (temporary per-frame debug log in AC_SurfaceAlignment), `t3_j.py <speed>` (loop run with per-frame log; needs `t3_i.py on`).
+Python scripts that drive the editor through its MCP server (see `ue.py`). Useful ones: `t2_f.py` (slope test), `t3_e.py <speed>` (loop trajectory), `t3_h.py <speed>` (coasting on flat ground), `t3_i.py on|off` (temporary per-frame debug log in AC_SurfaceAlignment), `t3_j.py <speed>` (loop run with per-frame log; needs `t3_i.py on`), `t4_s.py [debug]` (rewrites the runner's BeginPlay; `debug` adds a temporary auto-activation of the spin ball), `t4_t.py` (spin ball test; needs `t4_s.py debug`, then run `t4_s.py` again to remove the hook).
 
 > PIE tests run with the editor in the background, so *Editor Preferences → Performance → Use Less CPU when in Background* was turned **off**. Otherwise PIE drops to ~3 FPS and the physics tests are meaningless.
 
