@@ -1,0 +1,27 @@
+# Unreal generated folders
+Speedracer/Binaries/
+Speedracer/Intermediate/
+Speedracer/Saved/
+Speedracer/DerivedDataCache/
+Speedracer/.vs/
+Speedracer/Build/
+Speedracer/Plugins/*/Binaries/
+Speedracer/Plugins/*/Intermediate/
+
+# IDE / OS
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+
+# Claude local settings
+.claude/settings.local.json
+
+# Python cache
+__pycache__/
+
