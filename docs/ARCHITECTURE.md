@@ -178,9 +178,32 @@ Runner changes: CharacterMovement `Can Crouch` = true, `Crouched Half Height` = 
 
 **Not done on purpose (YAGNI)**: particle trails / speed lines (`AC_SpeedFeedback` in the first plan). They need art assets (Niagara) and add nothing to the code architecture; they can be a later subscriber to the runner's speed.
 
+## World objects (task 6)
+
+All in `Game/World`. Each one is a trigger volume whose *BeginOverlap* calls a single function `HandleOverlap(OtherActor)`. None of them knows `BP_RunnerCharacter` (dependency inversion):
+
+| Asset | Depends on | What it does | Per-instance setting (tooltip text) |
+|---|---|---|---|
+| `BP_Spring` | engine `Character` | Launches the character along the spring's **up** axis (rotate the spring to aim it). | `LaunchSpeed` (cm/s, 2500): "Speed given to the character, along the spring's up axis." |
+| `BP_BoostPad` | engine `Character` | Sets the character's horizontal speed along the pad's **forward** axis, keeps vertical speed. | `BoostSpeed` (cm/s, 3500): "Horizontal speed given along the pad's forward axis." |
+| `BP_Ring` | `AC_RingCollector` capability | Spins (RotatingMovement); gives `RingValue` rings to any actor carrying an `AC_RingCollector`, then disappears. | `RingValue` (int, 1): "How many rings this pickup is worth." |
+| `AC_RingCollector` | — | Capability component on the runner: `RingCount`, `AddRings(Amount)`, dispatcher `OnRingCountChanged(NewRingCount)` for a future HUD. | — |
+
+Why per-instance variables here and Data Assets elsewhere: a spring's strength is a **level-design** choice that differs for each placed spring, whereas movement tuning is shared by every runner.
+
+**Comment boxes to add**: in each `HandleOverlap`: "Only reacts to engine Characters (spring / boost pad) or to actors with an AC_RingCollector (ring): no dependency on our runner class." In `AC_RingCollector.AddRings`: "Count, then announce the new total (UI listens, the collector doesn't know the UI)."
+
+### Test track (`L_Sandbox`, outliner folder `Track`, along +X at Y = -8000)
+Boost pad (X = 0) → 8 rings (X = 1500 to 3250) → spring with 5 rings above it (X = 5000) → quarter-pipe (radius 8 m, from X = 9000).
+
+**Tested** (task 6):
+- Boost pad: 765 → 3412 cm/s on contact; rings counted while running through the row.
+- Spring: launched at ≈2340 cm/s upward, reached 14 m, collected the air rings; landing on it again relaunches.
+- Quarter-pipe: entered at ≈2200 cm/s with no input, rode up to ≈42°, then stopped (the engine's brake-to-stop holds it on the slope).
+
 ## Level design notes
 
-- A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round (corkscrew), so the exit lands beside the entrance. The test track in task 6 will use that.
+- A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round (corkscrew). That needs the track to follow a **spline**, and the runner to drift sideways with it. It's the natural next step after the test track, not done yet. The physics side of loops is proven by `TestLoop` (start inside it with `t3_e.py`).
 - Wall running needs a **curved** transition from the floor (quarter-pipe). A 90° corner is just a wall.
 
 ## Test scripts (`tools/ue_mcp/`)

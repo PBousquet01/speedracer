@@ -40,11 +40,11 @@ Everything is written for a **student opening the project for the first time**, 
 - Call **Parent** in overridden events unless the override is explicitly meant to replace it (comment why).
 
 ### I — Interface Segregation
-- Small, focused Blueprint Interfaces (`BPI_`): `BPI_Collectible`, `BPI_Bounceable`, `BPI_Damageable`, `BPI_Interactable`… Never one "god interface".
-- An actor implements only the interfaces it actually needs.
+- Small, focused contracts: one capability component per capability (`AC_RingCollector`, …), never one "god" component or interface.
+- An actor carries only the capabilities it actually needs.
 
 ### D — Dependency Inversion
-- World objects (springs, rings, boost pads, enemies) talk to the player **through interfaces**, never by casting to `BP_RunnerCharacter`.
+- World objects (springs, rings, boost pads, enemies) never cast to `BP_RunnerCharacter`. They depend on an **abstraction**: an engine base class (`Character`) or a small **capability component** (e.g. `AC_RingCollector`) that any actor can carry. *(Blueprint Interfaces would be the textbook choice, but the MCP tools can't create or implement them in UE 5.8.3; capability components give the same decoupling.)*
 - Components find each other via `Get Component by Class` / interfaces, not by casting the owner to a concrete class.
 - Upward communication (component → owner, gameplay → UI/FX) uses **Event Dispatchers**. Lower layers never know about higher layers (movement never references UI, camera, or audio).
 
