@@ -15,7 +15,8 @@ BP_RunnerGameMode ──spawns──▶ BP_RunnerCharacter   (child of the templ
                                  ├─ AbilitySystem : AC_AbilitySystem ── owns & ticks ─▶ BP_AbilityBase instances
                                  │                                                    └─ BP_Ability_SpinBall (reads DA_SpinBall_Default)
                                  │                                                         └─ calls MomentumMovement.SwitchMovementProfile(DA_MovementProfile_Rolling)
-                                 └─ SpinBallVisual : StaticMeshComponent (sphere, hidden, tag "SpinBallVisual")
+                                 ├─ SpinBallVisual : StaticMeshComponent (sphere, hidden, tag "SpinBallVisual")
+                                 └─ SpeedCamera : AC_SpeedCamera ── reads DA_SpeedCamera_Default ── drives CameraBoom length + FollowCamera FOV
 
 Input: IMC_Runner (added on possession) ─ IA_Spin (Left Shift / gamepad B) ─ Started ▶ SpinBallAbility.TryActivate, Completed ▶ SpinBallAbility.End
 ```
@@ -147,6 +148,40 @@ Runner changes: CharacterMovement `Can Crouch` = true, `Crouched Half Height` = 
 - `BP_RunnerCharacter` EventGraph: around BeginPlay: "Create and grant abilities (composition root)." Around Possessed: "Our extra input mapping (IA_Spin)." Around IA_Spin: "Hold to roll, release to stand."
 
 **Tested** (task 4, runway, 2500 cm/s, ability auto-activated by a temporary hook): on activation friction 4 → 0.5, braking friction 0.5 → 0.1, crouched, ball visible, body hidden. Coasting deceleration went from ≈1600 to ≈230 cm/s². Below 300 cm/s the ability ended by itself and everything was restored. *The Shift key itself couldn't be pressed by the tools: please check it in Play (hold Shift while running).*
+
+## Speed camera (task 5)
+
+`AC_SpeedCamera` (`Game/Camera`) makes speed *visible*: the faster the runner goes, the further back the camera sits and the wider its field of view. Both changes are smoothed so the camera never jumps.
+
+| Member | Kind | Tooltip text |
+|---|---|---|
+| `CameraProfile` | variable (`PDA_SpeedCameraProfile`, instance editable) | Tuning of the speed camera. Required. |
+| `SpringArm`, `Camera` | variables (private) | The owner's camera boom and camera, found at BeginPlay. |
+| `GetSpeedAlpha → Alpha` | function | 0 at SpeedForMinEffect or below, 1 at SpeedForMaxEffect or above, linear in between. |
+| `UpdateCamera(DeltaSeconds)` | function | Blends boom length and FOV towards the values for the current speed. |
+| `EventBeginPlay` | event | Finds the boom and camera. Missing anything → warning + tick disabled. |
+| `EventTick` | event | Calls UpdateCamera. |
+
+`PDA_SpeedCameraProfile` fields (category `Camera`), defaults in `DA_SpeedCamera_Default`:
+
+| Field | Unit | Default | Tooltip text |
+|---|---|---|---|
+| `SpeedForMinEffect` | cm/s | 600 | Below this speed the camera stays at its "Min" values. |
+| `SpeedForMaxEffect` | cm/s | 4000 | At this speed and above the camera reaches its "Max" values. |
+| `ArmLengthAtMin` / `ArmLengthAtMax` | cm | 400 / 650 | Camera distance at low / high speed. |
+| `FieldOfViewAtMin` / `FieldOfViewAtMax` | degrees | 90 / 110 | Field of view at low / high speed. Wider = feels faster. |
+| `InterpSpeed` | — | 3 | How quickly the camera catches up with the target values. |
+
+**Comment boxes to add**: `UpdateCamera`: "Speed → 0..1 → target distance and FOV, smoothed with FInterpTo."
+
+**Tested** (task 5): at rest boom 400 / FOV 90. Held at ≈3930 cm/s, the boom reached 634 within 1 s; after stopping it eased back to 400 / 90.
+
+**Not done on purpose (YAGNI)**: particle trails / speed lines (`AC_SpeedFeedback` in the first plan). They need art assets (Niagara) and add nothing to the code architecture; they can be a later subscriber to the runner's speed.
+
+## Level design notes
+
+- A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round (corkscrew), so the exit lands beside the entrance. The test track in task 6 will use that.
+- Wall running needs a **curved** transition from the floor (quarter-pipe). A 90° corner is just a wall.
 
 ## Test scripts (`tools/ue_mcp/`)
 
