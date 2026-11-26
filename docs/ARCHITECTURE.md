@@ -262,6 +262,10 @@ New profile field `OverspeedDecay` (cm/s², category `Movement|Ground`): "How fa
 
 **Tested** (stick held via `debug_hold_forward.py`): valley road 1500 → ≈4000 cm/s in 6.5 s; flat plain stays at 1500.
 
+### Asymmetric slopes (part 3)
+
+New profile field `UphillSlopeMultiplier` (category `Movement|Slope`), tooltip: "How strongly slopes slow you down when climbing. Lower than SlopeGravityMultiplier so momentum carries you up walls and cliffs." `ApplySlopeAcceleration` picks `SlopeGravityMultiplier` when the velocity points downhill (dot product with the downhill direction > 0), `UphillSlopeMultiplier` otherwise. Values: Default 0.8, Rolling 1.0 (downhill stays 2.5 / 3.5).
+
 ### Ball collisions at the end of ramps (task 11, after play-testing)
 
 Play-test feedback: "as a ball, at the end of a ramp, there are collisions". Three causes found with a frame-by-frame log (`test_ball_kicker.py` + `analyze_ball_log.py`):

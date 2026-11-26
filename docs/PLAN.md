@@ -25,6 +25,29 @@ Goal: one big, seamless map (World Partition) built for speed: long routes, slop
 | 11 | ✅ **Gameplay objects** — boost pads on routes, springs to reach high ground, ring trails along every route | A full route can be run without stopping |
 | 12 | **Polish & review** — readable layout (landmarks), playtest every route, docs, zero warnings | Ready to show |
 
+## Part 3 — Flow redesign of `L_OpenWorld` (after play-test feedback)
+
+Feedback: *"the map needs to be all about chaining movement to get speed, so when you hit a cliff at enough speed the deceleration is barely felt."*
+The first map is a set of separate spots. Part 3 turns it into a **course built for momentum**.
+
+### Physics (done)
+- Asymmetric slopes: downhill uses `SlopeGravityMultiplier` (2.5 running / 3.5 rolling), uphill uses the new `UphillSlopeMultiplier` (0.8 / 1.0). At 4000 cm/s you now run ≈55 m up a wall instead of ≈20 m.
+
+### Level design rules
+1. **Every climb is paid for in advance**: an uphill always follows a longer or steeper downhill.
+2. **No creases**: every change of angle is a curve with a radius ≥ 15 m (terrain and structures). Creases kill speed.
+3. **Cliffs are curved walls** (quarter-pipe profile in the terrain): hit them fast, ride up, come back down into the next run.
+4. **Land on downslopes**: every jump lands on a slope going the same way, never on flat ground.
+5. **Pump sections**: rolling waves spaced so the ups cost less than the downs give. You arrive at the end faster.
+6. **Banked turns** instead of flat corners.
+7. **One main line plus shortcuts**: a continuous course from the summit to the bottom, with optional high lines for skilled chains.
+
+| # | Task | Result you can test |
+|---|------|---------------------|
+| 13 | **Course terrain**: new heightmap generated from a course *centreline* (a curve with a height profile): summit drop-in chute, banked turns, pump waves, 2–3 curved cliffs, downslope landings. You re-import it (Landscape → Import, replaces the current one). | Roll from the summit to the bottom with the stick held, never dropping below 2000 cm/s |
+| 14 | **Course dressing**: rebuild zones and gameplay along the new course (curved kickers to downslope landings, boost pads only where the flow needs a restart, ring lines that show the racing line) | Rings show where to go; the line is readable at speed |
+| 15 | **Flow test**: automatic "ghost run" along the centreline (stick held, rolling) that logs speed and flags any spot where speed drops sharply | A speed graph of the full run; no sharp drops |
+
 ## Still to do by hand
 - Paste the **tooltips and comment boxes** listed in ARCHITECTURE.md (the MCP tools can't write them).
 - Play-test **holding Left Shift** (the tools can't hold a key in Play).
