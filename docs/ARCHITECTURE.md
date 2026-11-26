@@ -206,6 +206,24 @@ Boost pad (X = 0) → 8 rings (X = 1500 to 3250) → spring with 5 rings above i
 - Spring: launched at ≈2340 cm/s upward, reached 14 m, collected the air rings; landing on it again relaunches.
 - Quarter-pipe: entered at ≈2200 cm/s with no input, rode up to ≈42°, then stopped (the engine's brake-to-stop holds it on the slope).
 
+## Open world `L_OpenWorld` (task 8)
+
+| What | Where / value |
+|---|---|
+| Map | `Game/Maps/L_OpenWorld`: World Partition (streams the map in cells), sky, clouds, fog, lighting from the engine's *Open World* template. **Editor startup map and game default map.** `L_Sandbox` stays for tests. |
+| Game mode | World Settings override → `BP_RunnerGameMode`. |
+| Terrain | Landscape 2 km × 2 km (2017 × 2017 vertices, scale 100), centred on the origin, created from `art/heightmaps/H_Highlands.png`. |
+| Terrain source | `tools/terrain/make_heightmap.py` regenerates the heightmap, a coloured preview and `zones.json` (zone centres in world cm). Height encoding: value = 32768 + metres × 128. |
+| Player start | Start plateau, (-64512, -64512, 12250), facing the valley (yaw 45°). |
+
+Zones (see `art/heightmaps/H_Highlands_preview.png`): start plateau 120 m (NW), downhill valley road 110 m → 5 m over ≈1.2 km, landmark mountain 180 m (NE), canyon with a half-pipe profile 25 m deep (E), rolling hills (SW), flat speed plain (S), raised map border.
+
+**How the terrain was made** (oral defense): the MCP tools can't sculpt, so the terrain is described in code (plateau, road, mountain…) as height functions, combined, smoothed (so CharacterMovement never meets sharp edges), and exported as a 16-bit heightmap. The landscape was then created from that file in Landscape mode. Changing the map = editing the script and re-importing.
+
+**Why not copy the template map with the tools**: duplicating a World Partition map only copies the actors loaded in the editor (10 of 138). The terrain cells were lost, so the runner fell through the world. The landscape is therefore created by Unreal itself from the heightmap.
+
+**Tested** (task 8): Play spawns `BP_RunnerCharacter` on the plateau (z ≈ 121 m), walking, no component warnings (`tools/ue_mcp/test_openworld_spawn.py`).
+
 ## Level design notes
 
 - A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round (corkscrew). That needs the track to follow a **spline**, and the runner to drift sideways with it. It's the natural next step after the test track, not done yet. The physics side of loops is proven by `TestLoop` (start inside it with `test_loop.py`).
