@@ -141,3 +141,4 @@ Template and Starter Content stay in their own folders, untouched; we copy what 
 7. The Unreal editor stays in **English**: the Blueprint graph tools only understand English node names.
 8. MCP tools can't write tooltips or comment boxes: put their exact text in `docs/ARCHITECTURE.md` so the user can paste them.
 9. Work through `docs/PLAN.md` one task at a time and check in with the user after each task.
+10. **Commits never mention Claude**: no `Co-Authored-By` trailer, no "Generated with" line, no AI mention. The user is the only contributor.
