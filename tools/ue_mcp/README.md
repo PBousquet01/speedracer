@@ -25,6 +25,13 @@ Run everything from this folder: `python <script>.py`.
 | `test_speed_camera.py` | Boom length / FOV at rest and at high speed. |
 | `test_track.py` | Boost pad, rings, spring and quarter-pipe on the test track. |
 | `test_openworld_spawn.py` | `L_OpenWorld`: the runner spawns on the ground with no component warnings. |
+| `test_openworld_zones.py` | `L_OpenWorld`: a valley kicker launches the runner; the plain's half-pipe sends it back. |
+
+## Level building (L_OpenWorld)
+| File | What it is |
+|---|---|
+| `levelkit.py` | Terrain height read from the heightmap (`ground_z`) + parametric pieces: `ramp`, `quarter_pipe`, `half_pipe`, `pillar`, `arch`, `platform`, `box`. |
+| `build_zones.py` | The layout of every zone, as code. **Not idempotent**: delete the outliner folder `Zones` before running it again. |
 
 ## Editor setting needed for tests
 `editor_allow_background_play.py` turns off *Use Less CPU when in Background*. Without it, PIE runs at ~3 FPS while the editor isn't focused and the physics tests are meaningless. Turn it back on in *Editor Preferences → General → Performance* when you're done, if you prefer.

@@ -222,6 +222,25 @@ Zones (see `art/heightmaps/H_Highlands_preview.png`): start plateau 120 m (NW), 
 
 **Why not copy the template map with the tools**: duplicating a World Partition map only copies the actors loaded in the editor (10 of 138). The terrain cells were lost, so the runner fell through the world. The landscape is therefore created by Unreal itself from the heightmap.
 
+### Zones and structures (task 10)
+
+Built by `tools/ue_mcp/build_zones.py` (layout as code) with `levelkit.py` (parametric pieces made of boxes, prototype-grid materials). Outliner folder `Zones/<Zone>`, 76 actors:
+
+| Zone | Structures |
+|---|---|
+| `StartPlateau` | `StartGate`: arch over the start of the valley road (landmark). |
+| `Valley` | 3 kicker ramps on the road (at 30 %, 55 %, 80 % of its length), 20 m long, +3.5 m. |
+| `SpeedPlain` | Half-pipe (8 m radius, 40 m wide), jump gap (kicker + landing ramp), 12 m quarter-pipe wall. |
+| `Canyon` | Exit kicker at the north end (towards the mountain). The canyon itself is a half-pipe carved in the terrain. |
+| `Mountain` | 50 m summit tower (landmark) + 3 floating steps on the flank (springs below them in task 11). |
+| `Hills` | 4 rock landmarks. |
+
+Why build from code: every piece is placed from the terrain height (`ground_z` reads the heightmap, because World Partition doesn't load distant terrain in the editor), so the layout is reproducible and easy to tweak, and nothing floats or sinks by accident. Ramps start 20 cm *under* the terrain so the runner never catches on a lip.
+
+**Tested** (task 10): valley kicker 1 at 4000 cm/s → airborne ≈4.5 m above the ground, clean landing. Half-pipe at 2500 cm/s → climbs ≈3.6 m and comes back.
+
+**Tuning note**: with no input, braking at high speed is strong (BrakingFriction × speed). On long downhill runs, holding the stick or rolling (Shift) keeps the momentum. If it feels too sticky in play, lower `BrakingFriction` in `DA_MovementProfile_Default`.
+
 **Tested** (task 8): Play spawns `BP_RunnerCharacter` on the plateau (z ≈ 121 m), walking, no component warnings (`tools/ue_mcp/test_openworld_spawn.py`).
 
 ## Level design notes
