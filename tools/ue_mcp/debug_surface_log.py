@@ -1,4 +1,4 @@
-﻿"""TEMP debug toggle: python t3_i.py on|off â€” per-frame log from AC_SurfaceAlignment tick."""
+﻿"""Debug toggle: python debug_surface_log.py on|off - per-frame log (speed, gravity, location, on ground) from AC_SurfaceAlignment tick."""
 import sys, ue, dsl
 from ue import must, ref
 P = "/Game/Game/Movement/AC_SurfaceAlignment.AC_SurfaceAlignment"
@@ -27,4 +27,5 @@ dsl.write(G, "(event EventTick (DeltaSeconds)\n  " + body + ")", clear_first=Fal
 nodes = must(ue.call("BP", "find_nodes", {"graph": ref(G), "title": ""}), "nodes", show=0)
 must(ue.call("BP", "arrange_nodes", {"nodes": nodes}), "arrange", show=0)
 must(ue.call("BP", "compile_blueprint", {"blueprint": ref(P), "warnings_as_errors": not DEBUG}), "compile")
+
 

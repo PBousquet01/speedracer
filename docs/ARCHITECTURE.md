@@ -1,4 +1,4 @@
-# Architecture — Speedracer
+﻿# Architecture — Speedracer
 
 Who owns what. Update this file every time a system is added or changed.
 
@@ -16,7 +16,10 @@ BP_RunnerGameMode ──spawns──▶ BP_RunnerCharacter   (child of the templ
                                  │                                                    └─ BP_Ability_SpinBall (reads DA_SpinBall_Default)
                                  │                                                         └─ calls MomentumMovement.SwitchMovementProfile(DA_MovementProfile_Rolling)
                                  ├─ SpinBallVisual : StaticMeshComponent (sphere, hidden, tag "SpinBallVisual")
-                                 └─ SpeedCamera : AC_SpeedCamera ── reads DA_SpeedCamera_Default ── drives CameraBoom length + FollowCamera FOV
+                                 ├─ SpeedCamera : AC_SpeedCamera ── reads DA_SpeedCamera_Default ── drives CameraBoom length + FollowCamera FOV
+                                 └─ RingCollector : AC_RingCollector ── RingCount, OnRingCountChanged
+
+World objects (Game/World) ── know only engine Character / AC_RingCollector ── BP_Spring, BP_BoostPad, BP_Ring
 
 Input: IMC_Runner (added on possession) ─ IA_Spin (Left Shift / gamepad B) ─ Started ▶ SpinBallAbility.TryActivate, Completed ▶ SpinBallAbility.End
 ```
@@ -34,7 +37,9 @@ Data flow: **Input → Character → Components → CharacterMovement**. Lower l
 | `AC_MomentumMovement` | `Game/Movement` | Applies the movement profile at BeginPlay. Every tick: slope acceleration while on the ground, and a hard top-speed cap. |
 | `AC_SurfaceAlignment` | `Game/Movement` | Every tick: on the ground, gravity points into the surface underfoot (walls, loops, ceilings). Too slow on a steep surface → gravity snaps back to world-down and the runner falls. In the air, gravity smoothly returns to world-down. |
 | `PDA_SurfaceAlignmentProfile` / `DA_SurfaceAlignment_Default` | `Game/Movement` / `Game/Data` | Tuning of surface alignment (fields below). |
-| `L_Sandbox` | `Game/Maps` | Copy of the template level, uses `BP_RunnerGameMode`. Editor startup map and game default map. Test geometry in outliner folder `Test`: 20° ramp (`TestRamp_20deg`, Y = -4000), runway (`TestRunway`, Y = 4000) and a 6 m radius loop (`TestLoop_01..31`, centred at X = 1000 on the runway). |
+| `L_Sandbox` | `Game/Maps` | Copy of the template level, uses `BP_RunnerGameMode`. Editor startup map and game default map. Test geometry in outliner folder `Test`: 20° ramp (`TestRamp_20deg`, Y = -4000), runway (`TestRunway`, Y = 4000) and a 6 m radius loop (`TestLoop_01..31`, centred at X = 1000 on the runway). Test track in folder `Track` (Y = -8000), see task 6. |
+| `IA_Spin`, `IMC_Runner` | `Game/Input` | Spin input (Left Shift / gamepad B) and the mapping context the runner adds on possession. |
+| Abilities, camera, world objects | `Game/Abilities`, `Game/Camera`, `Game/World` | See their sections below. |
 
 ## PDA_MovementProfile — fields
 
@@ -203,16 +208,20 @@ Boost pad (X = 0) → 8 rings (X = 1500 to 3250) → spring with 5 rings above i
 
 ## Level design notes
 
-- A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round (corkscrew). That needs the track to follow a **spline**, and the runner to drift sideways with it. It's the natural next step after the test track, not done yet. The physics side of loops is proven by `TestLoop` (start inside it with `t3_e.py`).
+- A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round (corkscrew). That needs the track to follow a **spline**, and the runner to drift sideways with it. It's the natural next step after the test track, not done yet. The physics side of loops is proven by `TestLoop` (start inside it with `test_loop.py`).
 - Wall running needs a **curved** transition from the floor (quarter-pipe). A 90° corner is just a wall.
 
 ## Test scripts (`tools/ue_mcp/`)
 
-Python scripts that drive the editor through its MCP server (see `ue.py`). Useful ones: `t2_f.py` (slope test), `t3_e.py <speed>` (loop trajectory), `t3_h.py <speed>` (coasting on flat ground), `t3_i.py on|off` (temporary per-frame debug log in AC_SurfaceAlignment), `t3_j.py <speed>` (loop run with per-frame log; needs `t3_i.py on`), `t4_s.py [debug]` (rewrites the runner's BeginPlay; `debug` adds a temporary auto-activation of the spin ball), `t4_t.py` (spin ball test; needs `t4_s.py debug`, then run `t4_s.py` again to remove the hook).
+All checks and tests are listed in [tools/ue_mcp/README.md](../tools/ue_mcp/README.md). Before every commit: `python check_all.py` must print 0, and no `debug_*` hook may be left on.
 
-> PIE tests run with the editor in the background, so *Editor Preferences → Performance → Use Less CPU when in Background* was turned **off**. Otherwise PIE drops to ~3 FPS and the physics tests are meaningless.
+> The physics tests need *Editor Preferences → Performance → Use Less CPU when in Background* turned **off** while they run (`editor_allow_background_play.py`). Otherwise PIE drops to ~3 FPS when the editor isn't focused. It was turned back on after the task 7 review.
 
 ## Known tool limitations (MCP)
 
 - **Tooltips, function descriptions and comment boxes can't be written by the MCP tools** in UE 5.8.3. Their text is listed above so they can be pasted by hand: select the variable or function → *Details → Tooltip / Description*.
 - The Blueprint graph tools only recognise **English** node names, so the editor language must stay English.
+- **Blueprint Interfaces** can't be created or implemented through the tools, hence capability components (see CLAUDE.md, Dependency Inversion).
+- The tools can't press-and-hold keys in Play, so held inputs (spin ball on Shift) were tested through a temporary hook and must be checked by hand once.
+
+

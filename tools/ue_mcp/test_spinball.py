@@ -1,4 +1,4 @@
-﻿"""Spin ball test (needs `t4_s.py debug`): runner on the runway at 2000 cm/s, ability auto-activates at 1.5 s."""
+﻿"""Spin ball test (needs `debug_spinball_hook.py on` first, then `off` afterwards): runner on the runway at 2500 cm/s, ability auto-activates at 1.5 s."""
 import json, math, time, ue
 from ue import must, ref
 def vec(d): return {"x": d[0], "y": d[1], "z": d[2]}
@@ -24,5 +24,6 @@ for _ in range(24):
           f"crouched={props(char, ['bIsCrouched'])['bIsCrouched']} ball={props(ball, ['bVisible'])['bVisible']} mesh={props(mesh, ['bVisible'])['bVisible']}")
 ue.call("Editor", "StopPIE", {})
 print(ue.call("Logs", "GetLogEntries", {"category": "", "pattern": "SpinBall|AbilitySystem|Accessed None|BP_Runner", "maxEntries": 6})[0][-900:])
+
 
 

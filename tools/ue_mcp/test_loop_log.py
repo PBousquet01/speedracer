@@ -1,4 +1,4 @@
-"""Run the loop start (speed V) for ~1.5 s and dump the per-frame debug log."""
+﻿"""Needs `debug_surface_log.py on` first. Run the loop start (speed V) for ~1.5 s and dump the per-frame debug log."""
 import json, re, sys, time, ue
 from ue import must, ref
 V = float(sys.argv[1]) if len(sys.argv) > 1 else 3000.0
@@ -28,3 +28,4 @@ for line in logs:
 start = next((i for i, r in enumerate(rows) if float(r.get("speed", 0)) > V * 0.8), 0)
 for r in rows[max(0, start - 2): start + 60]:
     print(f"{float(r['speed']):7.0f}  {r['loc'][:40]:40}  g={r['grav'][:36]:36} {r['ground']}")
+
