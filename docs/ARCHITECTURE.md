@@ -241,6 +241,27 @@ Why build from code: every piece is placed from the terrain height (`ground_z` r
 
 **Tuning note**: with no input, braking at high speed is strong (BrakingFriction × speed). On long downhill runs, holding the stick or rolling (Shift) keeps the momentum. If it feels too sticky in play, lower `BrakingFriction` in `DA_MovementProfile_Default`.
 
+### Gameplay objects (task 11)
+
+Built by `tools/ue_mcp/build_gameplay.py`, outliner folder `Gameplay/<Zone>`: **173 rings, 6 boost pads, 3 springs**.
+- Valley: boost pad at the start, a ring every 25 m down the road, a ring arc over each kicker.
+- Routes: ring lines valley → plain → canyon → mountain; boost pads at the valley bottom and towards the canyon.
+- Canyon: 3 boost pads (4000 cm/s) heading north, rings along the floor.
+- Mountain: a spring 10 m before each floating step, tilted 8° towards it (3000 cm/s), a ring on each step.
+- Start plateau: 8 rings around the spawn.
+
+**Tested**: start ring collected (counter = 1); canyon boost pad 1500 → ≈3600 cm/s.
+
+### Downhill feel fix (task 11, after play-testing)
+
+Play-test feedback: "I don't feel the acceleration going downhill". Two causes, both fixed in `AC_MomentumMovement`:
+1. **CharacterMovement brakes anything above `MaxWalkSpeed`** while the stick is held, so slope gains were erased. New function `UpdateSpeedCap(DeltaSeconds)` (tooltip: "While on the ground, raise the speed cap to the current speed so slope gains are kept; the extra speed fades at OverspeedDecay.") sets `MaxWalkSpeed = max(MaxRunSpeed, speed − OverspeedDecay × dt)` every tick on the ground.
+2. **The slope gain arrived one frame late** (`AddImpulse` is only applied during the next movement update, after the cap was computed). `ApplySlopeAcceleration` now adds the gain to the velocity directly (`SetVelocity`).
+
+New profile field `OverspeedDecay` (cm/s², category `Movement|Ground`): "How fast extra speed (above MaxRunSpeed) fades on flat ground while running." Retuned values, closer to the genre's exaggerated slopes: Default `SlopeGravityMultiplier` 2.5, `OverspeedDecay` 100. Rolling `SlopeGravityMultiplier` 3.5, `OverspeedDecay` 50, `BrakingFriction` 0.02.
+
+**Tested** (stick held via `debug_hold_forward.py`): valley road 1500 → ≈4000 cm/s in 6.5 s; flat plain stays at 1500.
+
 **Tested** (task 8): Play spawns `BP_RunnerCharacter` on the plateau (z ≈ 121 m), walking, no component warnings (`tools/ue_mcp/test_openworld_spawn.py`).
 
 ## Level design notes

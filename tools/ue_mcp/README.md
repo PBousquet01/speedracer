@@ -26,12 +26,17 @@ Run everything from this folder: `python <script>.py`.
 | `test_track.py` | Boost pad, rings, spring and quarter-pipe on the test track. |
 | `test_openworld_spawn.py` | `L_OpenWorld`: the runner spawns on the ground with no component warnings. |
 | `test_openworld_zones.py` | `L_OpenWorld`: a valley kicker launches the runner; the plain's half-pipe sends it back. |
+| `test_openworld_gameplay.py` | `L_OpenWorld`: start rings counted, canyon boost pad, mountain spring. |
+| `test_downhill_feel.py` | Speed over 6 s with the stick held, downhill vs flat. Needs `debug_hold_forward.py on` first (and `off` afterwards). |
+
+> Teleporting far away in Play: World Partition needs a moment to stream the terrain in. The open-world tests re-place the runner until it stands on the ground; a runner that "falls forever" right after a teleport is a test artifact, not a hole in the map.
 
 ## Level building (L_OpenWorld)
 | File | What it is |
 |---|---|
 | `levelkit.py` | Terrain height read from the heightmap (`ground_z`) + parametric pieces: `ramp`, `quarter_pipe`, `half_pipe`, `pillar`, `arch`, `platform`, `box`. |
 | `build_zones.py` | The layout of every zone, as code. **Not idempotent**: delete the outliner folder `Zones` before running it again. |
+| `build_gameplay.py` | Boost pads, springs and ring trails, as code. **Not idempotent**: delete the outliner folder `Gameplay` first. |
 
 ## Editor setting needed for tests
 `editor_allow_background_play.py` turns off *Use Less CPU when in Background*. Without it, PIE runs at ~3 FPS while the editor isn't focused and the physics tests are meaningless. Turn it back on in *Editor Preferences → General → Performance* when you're done, if you prefer.
