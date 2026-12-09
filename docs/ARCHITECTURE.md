@@ -262,6 +262,22 @@ New profile field `OverspeedDecay` (cm/s², category `Movement|Ground`): "How fa
 
 **Tested** (stick held via `debug_hold_forward.py`): valley road 1500 → ≈4000 cm/s in 6.5 s; flat plain stays at 1500.
 
+### Flow course terrain (task 13)
+
+The course is **data** in `tools/terrain/course.py`: a centreline (spline through control points) and a height profile built only from smooth pieces (steep drop-in, then a crest about every 250 m, pump waves, a finish bowl). Change the course there, nowhere else.
+
+| Script | What it does |
+|---|---|
+| `tools/terrain/simulate_course.py [running\|rolling]` | 1D speed check along the course with the game's tuning (stick held). Used to tune the profile *before* importing anything. |
+| `tools/terrain/make_course_heightmap.py` | Builds `art/heightmaps/H_Course.png` (terrain), `H_Course_preview.png` and `course.json` (centreline every 10 m, world cm, for placing objects). |
+| `tools/terrain/check_cross_sections.py` | Prints the terrain profile across the course at regular points. |
+
+Cross-section: 36 m running lane (`FLOOR_HALF` 18 m), curved side walls rising 9 m between 18 and 32 m from the centre (ridable), banking up to ±3 m on the outside of turns, then a smooth blend into rolling hills. Course length 3.3 km, from 130 m (summit, NW) to 0 m (finish bowl, SE).
+
+**Simulated** (stick held, after the first drop): running 1480–5760 cm/s, median 4590, back to run speed only on the biggest crests; rolling 3460–5920 cm/s, median 5420, never below 2000. Chaining (rolling on the way down) is what keeps the speed.
+
+**Tuning applied to match**: `OverspeedDecay` 300 (default and rolling, was 100 / 50) so extra speed must be earned again; rolling `SlopeGravityMultiplier` 3.0 (was 3.5).
+
 ### Asymmetric slopes (part 3)
 
 New profile field `UphillSlopeMultiplier` (category `Movement|Slope`), tooltip: "How strongly slopes slow you down when climbing. Lower than SlopeGravityMultiplier so momentum carries you up walls and cliffs." `ApplySlopeAcceleration` picks `SlopeGravityMultiplier` when the velocity points downhill (dot product with the downhill direction > 0), `UphillSlopeMultiplier` otherwise. Values: Default 0.8, Rolling 1.0 (downhill stays 2.5 / 3.5).
