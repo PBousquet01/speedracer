@@ -300,6 +300,12 @@ Rolling barely loses speed on flat ground but pays a lot on climbs; running is e
 
 *Validated in simulation; needs a hands-on play-test (the tools can't hold Shift during a run).*
 
+**Second play-test: "still losing speed".** Measured in Play with `test_course_vs_sim.py` (autopilot + `debug_hold_forward` or `debug_auto_roll`, which rolls while descending and stands up while climbing):
+1. **Landings threw speed away**: CharacterMovement drops the vertical part of the velocity on landing. New `AC_MomentumMovement.HandleLanded(ImpactNormal)` (tooltip: "On landing, turn the fall into speed along the ground: keeps at least LandingSpeedRetention of the total speed.") called by `BP_RunnerCharacter`'s `EventOnLanded` (the character only routes it). New profile field `LandingSpeedRetention` (0–1, category `Movement|Air`, 0.8 in both profiles). Measured: after the big jump the runner kept ≈5400 cm/s instead of ≈4100.
+2. **The kickers on top of the big climbs were the real speed killers**: at 60–75 m/s they threw the runner over the whole downslope (flights of 120 m, landing 30 m off the line on flat ground or a wall). Removed; the climbs are now ridden over and down the far side. Jump pads belong where a gap and a downhill landing are designed for them.
+
+Result in Play (45 s, stick held + autopilot): always running covers **1370 m**, the skilled technique covers **1854 m (+35 %)** and stays ≈7500 cm/s for the first 800 m.
+
 ### Course dressing (task 14)
 
 The old zones and gameplay objects (tasks 10–11) were deleted (283 actors) and replaced by `tools/ue_mcp/build_course.py`, which places everything from `course.json` (outliner folder `Course/<Part>`):

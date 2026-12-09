@@ -1,4 +1,4 @@
-"""Task 14: dress the flow course of L_OpenWorld (outliner folder Course/<Part>).
+﻿"""Task 14: dress the flow course of L_OpenWorld (outliner folder Course/<Part>).
 
 Everything is placed from the course data (art/heightmaps/course.json, made by tools/terrain/make_course_heightmap.py),
 so changing the course and re-running both scripts keeps objects on the racing line.
@@ -15,7 +15,7 @@ import course as C
 DATA = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "course.json")))
 PTS, LENGTH = DATA["points"], DATA["length_m"]
 RING, BOOST = "/Game/Game/World/BP_Ring", "/Game/Game/World/BP_BoostPad"
-count = {"rings": 0, "boost": 0, "kickers": 0, "landmarks": 0}
+count = {"rings": 0, "boost": 0, "landmarks": 0}
 
 
 def at(s_m):
@@ -39,10 +39,9 @@ def ring(label, folder, x, y, z):
     count["rings"] += 1
 
 
-# The three big crests are the landmark climbs (course.py): a kicker on top of each, landing on the way down.
+# The three big crests are the landmark climbs (course.py). No kicker on them: at 60-75 m/s a kicker throws the
+# runner over the whole downslope (lost speed on landing); riding over the crest and down the far side is what pays.
 BIG_CRESTS = [c * LENGTH for c, w, h in ((0.20, 80, 26), (0.44, 90, 32), (0.76, 100, 30))]
-KICK_LEN, KICK_RISE = 2000, 250
-kicker_zones = [(s - 30, s + 45) for s in BIG_CRESTS]
 
 # ---------------- start: boost pad into the drop-in, start gate
 x, y, z, hd = at(8)
@@ -52,24 +51,15 @@ x, y, z, hd = at(30)
 L.arch("Course_StartGate", "Course/Start", x, y, hd, span=4400, height=1800, thickness=500)
 count["landmarks"] += 1
 
-# ---------------- racing line: a ring every 25 m, except where the kicker arcs take over
+# ---------------- racing line: a ring every 25 m
 s = 45.0
 while s < LENGTH - 40:
-    if not any(a <= s <= b for a, b in kicker_zones):
-        x, y, z, hd = at(s)
-        ring(f"Course_Ring_{int(s):04d}", "Course/Rings", x, y, L.ground_z(x, y) + 120)
+    x, y, z, hd = at(s)
+    ring(f"Course_Ring_{int(s):04d}", "Course/Rings", x, y, L.ground_z(x, y) + 120)
     s += 25
 
-# ---------------- big crests: kicker on top, ring arc over the landing, landmark tower beside
+# ---------------- big crests: a landmark tower beside each one, so you can see the next climb coming
 for n, sc in enumerate(BIG_CRESTS, 1):
-    sx, sy, sz, shd = at(sc - 25)
-    L.ramp(f"Course_Kicker_{n}", "Course/Kickers", sx, sy, shd, length=KICK_LEN, rise=KICK_RISE, width=2400)
-    count["kickers"] += 1
-    for k in range(7):
-        t = (k + 0.5) / 7
-        rx, ry, rz, rhd = at(sc - 5 + 40 * t)
-        lip = L.ground_z(*at(sc - 5)[:2]) + KICK_RISE
-        ring(f"Course_AirRing_{n}_{k}", "Course/Rings", rx, ry, lip + 150 + 600 * 4 * t * (1 - t) - 900 * t * t)
     px, py, pz, phd = at(sc)
     tx, ty = side(px, py, phd, 48)
     L.pillar(f"Course_Tower_{n}", "Course/Landmarks", tx, ty, 3500, 900)
@@ -99,3 +89,4 @@ must(ue.call("Actor", "set_actor_transform", {"actor": ps, "xform": {"location":
 
 must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
 print(count)
+
