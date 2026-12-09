@@ -32,6 +32,10 @@ base += 60 * (1 - np.clip(edge / 80.0, 0, 1)) ** 2
 best_d = np.full((N, N), np.inf)
 best_i = np.zeros((N, N), dtype=np.int32)
 best_lat = np.zeros((N, N))
+# smooth "embankment" height: inverse-distance weighted average of the wall tops of every nearby course point.
+# Using only the nearest point made 20 m steps where two parts of the course pass close to each other.
+w_sum = np.zeros((N, N))
+h_sum = np.zeros((N, N))
 for i in range(len(s)):
     x0, y0 = int(px[i]), int(py[i])
     xa, xb, ya, yb = max(0, x0 - R), min(N, x0 + R + 1), max(0, y0 - R), min(N, y0 + R + 1)
@@ -45,6 +49,9 @@ for i in range(len(s)):
     # signed lateral offset: + on the left of the travel direction
     lat = -dx * math.sin(hd[i]) + dy * math.cos(hd[i])
     best_lat[ya:yb, xa:xb][closer] = lat[closer]
+    w = 1.0 / np.maximum(d, course.WALL_END) ** 4
+    w_sum[ya:yb, xa:xb] += w
+    h_sum[ya:yb, xa:xb] += w * (hc[i] + course.WALL_HEIGHT)
 
 near = np.isfinite(best_d)
 lat = best_lat
@@ -58,14 +65,17 @@ course_h = course_h + course.WALL_HEIGHT * wall ** 2
 # beyond the walls, blend into the background terrain
 t = np.clip((a - course.WALL_END) / (R - course.WALL_END), 0, 1)
 t = t * t * (3 - 2 * t)
-h = np.where(near, course_h * (1 - t) + base * t, base)
+embank = np.where(w_sum > 0, h_sum / np.maximum(w_sum, 1e-30), base)
+outside = np.where(a > course.WALL_END, embank * (1 - t) + base * t, course_h)
+h = np.where(near, outside, base)
 
 
 def blur(arr, radius, passes=2):
+    """Box blur that repeats the edge values (padding with zeros made a cliff along the map border)."""
     k = np.ones(2 * radius + 1) / (2 * radius + 1)
     for _ in range(passes):
-        arr = np.apply_along_axis(lambda r: np.convolve(r, k, mode="same"), 1, arr)
-        arr = np.apply_along_axis(lambda c: np.convolve(c, k, mode="same"), 0, arr)
+        arr = np.apply_along_axis(lambda r: np.convolve(np.pad(r, radius, mode="edge"), k, mode="valid"), 1, arr)
+        arr = np.apply_along_axis(lambda c: np.convolve(np.pad(c, radius, mode="edge"), k, mode="valid"), 0, arr)
     return arr
 
 
