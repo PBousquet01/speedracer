@@ -15,7 +15,7 @@ import course as C
 DATA = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "course.json")))
 PTS, LENGTH = DATA["points"], DATA["length_m"]
 RING, BOOST = "/Game/Game/World/BP_Ring", "/Game/Game/World/BP_BoostPad"
-PAD_SCALE = (1.5, 14.0, 1.0)       # boost pads span ~21 m of the 36 m lane: at 60 m/s you can't aim at a 1.5 m pad
+PAD_SCALE = (1.0, 1.0, 1.0)        # boost pads stay small: aiming at them is part of the skill
 count = {"rings": 0, "boost": 0, "landmarks": 0}
 
 
@@ -170,5 +170,6 @@ must(ue.call("Actor", "set_actor_transform", {"actor": ps, "xform": {"location":
 
 must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
 print(count)
+
 
 

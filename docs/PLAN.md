@@ -55,6 +55,17 @@ The first map is a set of separate spots. Part 3 turns it into a **course built 
 | 16 | **Loops**: `BP_Loop`, a loop actor built around a spline. Entered fast enough, it carries the runner around the spline (speed kept, slope physics applied), with a sideways offset so the exit lands beside the entrance; too slow → you fall off at the top. 2 loops on the course at fast spots. | Run into a loop at speed and come out the other side |
 | 17 | **Jump pads**: `BP_JumpPad` (aimed launch towards a target point, so the landing is always a designed downhill). Used for shortcuts and high lines above the walls. | Hit a jump pad and land on the downslope it aims at |
 
+### Next session: jumps that clear the hills (play-test feedback, Dec 9)
+
+Feedback: the perfect run was bad; **boost pads must stay small**; **jumps must clear the hills and land on the slope going down**.
+Done: boost pads back to normal size (positions kept, one was moved by hand because it was in the ground).
+Problem measured: the curved ramps lose 15–40 % of the speed while climbing them (worse the faster you arrive: 7200 → 4400 cm/s on the big jump ramp), so physical ramps can't throw you over a hill reliably.
+
+1. **`BP_LaunchRamp`** (Game/World): a trigger at the lip of a ramp sets the launch exactly: direction = actor forward tilted up by `LaunchAngleDeg`, speed = `LaunchSpeed` (fixed, so the landing is predictable). Depends only on engine `Character` (same pattern as `BP_BoostPad`). The curved ramp stays as the visual / ridable part.
+2. **Planner** (extend `plan_crest_jumps.py`): for each hill, search ramp position, launch angle and speed so the flight stays ≥ 4 m above the terrain, lands **on the hill's far descent** (between the top and the bottom of the descent) and < 8 m from the racing line. Include the big climbs (26–32 m). Remove the downhill ramps at 672 / 1470 / 2530 m if a hill jump lands there.
+3. Place a launch trigger on each jump ramp; small boost pad before each one.
+4. **Perfect run** (`tools/ue_mcp/test_perfect_run.py`): steer onto each boost pad when approaching it (pads are small), re-run, then check the report (no sudden speed losses on the ground, every jump lands on a descent). Note: the last run lost the runner at 335 m (actor destroyed) — check why.
+
 ## Still to do by hand
 - Paste the **tooltips and comment boxes** listed in ARCHITECTURE.md (the MCP tools can't write them).
 - Play-test **holding Left Shift** (the tools can't hold a key in Play).
