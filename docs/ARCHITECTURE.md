@@ -278,6 +278,28 @@ Cross-section: 36 m running lane (`FLOOR_HALF` 18 m), curved side walls rising 9
 
 **Tuning applied to match**: `OverspeedDecay` 300 (default and rolling, was 100 / 50) so extra speed must be earned again; rolling `SlopeGravityMultiplier` 3.0 (was 3.5).
 
+### Skill must pay off (after play-testing the course)
+
+Feedback: *"I always lose speed, it doesn't matter how well I play."* Cause: the passive `OverspeedDecay` (3 m/s² in both profiles) ate every gain, so every player ended up at the same speed.
+
+New rule (the genre's core technique): **roll on the way down, stand up to climb.**
+
+| Profile | Downhill × | Uphill × | OverspeedDecay | TopSpeed |
+|---|---|---|---|---|
+| `DA_MovementProfile_Default` (running) | 2.5 | **0.6** | 300 | 7500 |
+| `DA_MovementProfile_Rolling` | 2.0 | **2.0** | **100** | 7500 |
+
+Rolling barely loses speed on flat ground but pays a lot on climbs; running is efficient uphill but fades on flat ground.
+`tools/terrain/simulate_strategies.py` compares three players on the course (`tune_strategies.py` searched the values):
+
+| Player | Time | Median speed |
+|---|---|---|
+| always runs | 60 s | 5950 cm/s |
+| always rolls | 66 s | 5450 cm/s |
+| **rolls down, runs up** | **50 s** | **7280 cm/s** |
+
+*Validated in simulation; needs a hands-on play-test (the tools can't hold Shift during a run).*
+
 ### Course dressing (task 14)
 
 The old zones and gameplay objects (tasks 10–11) were deleted (283 actors) and replaced by `tools/ue_mcp/build_course.py`, which places everything from `course.json` (outliner folder `Course/<Part>`):
