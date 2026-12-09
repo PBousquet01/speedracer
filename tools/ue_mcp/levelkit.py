@@ -1,4 +1,4 @@
-"""Level building helpers for L_OpenWorld: terrain height from the heightmap + parametric pieces made of boxes.
+﻿"""Level building helpers for L_OpenWorld: terrain height from the heightmap + parametric pieces made of boxes.
 
 All lengths in cm, angles in degrees, yaw 0 = +X. Pieces are built in a local frame along +X then rotated by yaw.
 """
@@ -8,7 +8,7 @@ from PIL import Image
 import ue
 from ue import must
 
-_HM = os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "H_Highlands.png")
+_HM = os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "H_Course.png")
 _H = np.asarray(Image.open(_HM), dtype=np.float64)
 N = _H.shape[0]
 CUBE = "/Engine/BasicShapes/Cube"            # 100 cm, pivot at centre
@@ -117,3 +117,4 @@ def arch(label, folder, x, y, yaw, span=3000, height=2500, thickness=500):
 
 def platform(label, folder, x, y, z, size=1200, thickness=100):
     box(label, folder, (x, y, z - thickness / 2), (size, size, thickness))
+

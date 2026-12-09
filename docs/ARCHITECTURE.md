@@ -278,6 +278,19 @@ Cross-section: 36 m running lane (`FLOOR_HALF` 18 m), curved side walls rising 9
 
 **Tuning applied to match**: `OverspeedDecay` 300 (default and rolling, was 100 / 50) so extra speed must be earned again; rolling `SlopeGravityMultiplier` 3.0 (was 3.5).
 
+### Course dressing (task 14)
+
+The old zones and gameplay objects (tasks 10–11) were deleted (283 actors) and replaced by `tools/ue_mcp/build_course.py`, which places everything from `course.json` (outliner folder `Course/<Part>`):
+- **Start**: player start on the summit pad facing the course, a boost pad into the drop-in, a start gate.
+- **Racing line**: a ring every 25 m (152 rings in total with the arcs and the finish).
+- **Each big climb** (at 20 %, 44 % and 76 % of the course): a curved kicker on top, a ring arc over the landing (which is on the way down), and a 35 m landmark tower beside it.
+- **Relaunch**: a boost pad just after the biggest climb (the slowest spot when running).
+- **Finish**: gate and a ring circle in the bowl.
+
+`BP_Ring`'s trigger radius went from 60 cm to 150 cm: at 40–60 m/s, a 60 cm pickup was almost impossible to hit.
+
+**Tested** (stick held + autopilot steering, running, not rolling): drop-in 950 → 6000 cm/s in 3 s; the runner stays within ≈5 m of the racing line through the banked turns; speed breathes 3500–6000 and falls back to run speed on top of the big climbs (as in the simulation for running; rolling is what keeps the speed).
+
 ### Asymmetric slopes (part 3)
 
 New profile field `UphillSlopeMultiplier` (category `Movement|Slope`), tooltip: "How strongly slopes slow you down when climbing. Lower than SlopeGravityMultiplier so momentum carries you up walls and cliffs." `ApplySlopeAcceleration` picks `SlopeGravityMultiplier` when the velocity points downhill (dot product with the downhill direction > 0), `UphillSlopeMultiplier` otherwise. Values: Default 0.8, Rolling 1.0 (downhill stays 2.5 / 3.5).

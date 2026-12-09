@@ -44,8 +44,8 @@ The first map is a set of separate spots. Part 3 turns it into a **course built 
 
 | # | Task | Result you can test |
 |---|------|---------------------|
-| 13 | **Course terrain**: new heightmap generated from a course *centreline* (a curve with a height profile): summit drop-in chute, banked turns, pump waves, 2–3 curved cliffs, downslope landings. You re-import it (Landscape → Import, replaces the current one). | Roll from the summit to the bottom with the stick held, never dropping below 2000 cm/s |
-| 14 | **Course dressing**: rebuild zones and gameplay along the new course (curved kickers to downslope landings, boost pads only where the flow needs a restart, ring lines that show the racing line) | Rings show where to go; the line is readable at speed |
+| 13 | ✅ **Course terrain**: new heightmap generated from a course *centreline* (a curve with a height profile): summit drop-in chute, banked turns, pump waves, 2–3 curved cliffs, downslope landings. You re-import it (Landscape → Import, replaces the current one). | Roll from the summit to the bottom with the stick held, never dropping below 2000 cm/s |
+| 14 | ✅ **Course dressing**: rebuild zones and gameplay along the new course (curved kickers to downslope landings, boost pads only where the flow needs a restart, ring lines that show the racing line) | Rings show where to go; the line is readable at speed |
 | 15 | **Flow test**: automatic "ghost run" along the centreline (stick held, rolling) that logs speed and flags any spot where speed drops sharply | A speed graph of the full run; no sharp drops |
 
 ## Still to do by hand
@@ -57,5 +57,6 @@ The first map is a set of separate spots. Part 3 turns it into a **course built 
 - HUD showing the ring count (listen to `AC_RingCollector.OnRingCountChanged`).
 - Speed trails / particles (Niagara), original character model and animations.
 - Spin dash / homing attack as new `BP_AbilityBase` subclasses.
+
 
 

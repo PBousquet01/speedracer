@@ -12,37 +12,40 @@ Run everything from this folder: `python <script>.py`.
 | `worldkit.py` | Helpers to build trigger actors (component + `HandleOverlap` wiring). |
 | `nodes.py <graph>` | Lists the nodes of a graph and their links (quick review). |
 | `find.py <graph> <filter…>` | Finds node type ids (e.g. `find.py ...:EventGraph LaunchCharacter`). |
+| `capture_view.py <out.png> [x y z pitch yaw]` | Saves a viewport image (current camera, or the given pose; `0 0 250000 -90 0` = whole map from above). |
+| `capture_editor.py <out.png>` | Saves an image of the whole editor window (to check a panel's settings). |
 
 ## Checks and tests
 | Script | What it checks |
 |---|---|
 | `check_all.py` | Compiles every Blueprint in `/Game/Game` with warnings as errors. Should print `0`. |
-| `test_slope.py` | Same start speed on flat ground / downhill / uphill (20° ramp). |
-| `test_coast.py [speed]` | Coasting deceleration on flat ground with no input. |
-| `test_loop.py [speed]` | Trajectory from the bottom of `TestLoop` (try 3000 = falls off, 4500 = full loop). |
+| `test_slope.py` | (L_Sandbox) Same start speed on flat ground / downhill / uphill (20° ramp). |
+| `test_coast.py [speed]` | (L_Sandbox) Coasting deceleration on flat ground with no input. |
+| `test_loop.py [speed]` | (L_Sandbox) Trajectory from the bottom of `TestLoop` (3000 = falls off, 4500 = full loop). |
 | `test_loop_log.py [speed]` | Same, frame by frame. Needs `debug_surface_log.py on` first (and `off` afterwards). |
 | `test_spinball.py` | Spin ball activation / auto-end. Needs `debug_spinball_hook.py on` first (and `off` afterwards). |
 | `test_speed_camera.py` | Boom length / FOV at rest and at high speed. |
-| `test_track.py` | Boost pad, rings, spring and quarter-pipe on the test track. |
+| `test_track.py` | (L_Sandbox) Boost pad, rings, spring and quarter-pipe on the test track. |
 | `test_openworld_spawn.py` | `L_OpenWorld`: the runner spawns on the ground with no component warnings. |
-| `test_openworld_zones.py` | `L_OpenWorld`: a valley kicker launches the runner; the plain's half-pipe sends it back. |
-| `test_openworld_gameplay.py` | `L_OpenWorld`: start rings counted, canyon boost pad, mountain spring. |
-| `test_ball_kicker.py` + `analyze_ball_log.py <from> <to>` | Ball rolling over valley kicker 1, frame by frame (needs `debug_spinball_hook`, `debug_hold_forward` and `debug_surface_log` **on**, then **off**). The analyzer prints the logged frames between two distances along the ramp. |
+| `test_course_start.py [seconds]` | `L_OpenWorld`: run from the summit with the stick held and an autopilot that steers along the course; logs distance, offset from the racing line, speed and rings. Needs `debug_hold_forward.py on` first (and `off` afterwards). |
+| `check_terrain_import.py [scale]` | Traces the landscape along the course and compares with the designed heights (should be within a few cm). |
+| `compare_heightmaps.py` | Compares the landscape with the old and new heightmaps (diagnosis of a bad import). |
 | `audit_duplicates.py` | Lists actors sharing a label (load the whole World Partition map first). |
-| `test_downhill_feel.py` | Speed over 6 s with the stick held, downhill vs flat. Needs `debug_hold_forward.py on` first (and `off` afterwards). |
 
-> Teleporting far away in Play: World Partition needs a moment to stream the terrain in. The open-world tests re-place the runner until it stands on the ground; a runner that "falls forever" right after a teleport is a test artifact, not a hole in the map.
+> Teleporting far away in Play: World Partition needs a moment to stream the terrain in. A runner that "falls forever" right after a teleport is a test artifact, not a hole in the map.
 
 ## Level building (L_OpenWorld)
 | File | What it is |
 |---|---|
-| `levelkit.py` | Terrain height read from the heightmap (`ground_z`) + parametric pieces: `ramp`, `quarter_pipe`, `half_pipe`, `pillar`, `arch`, `platform`, `box`. |
-| `build_zones.py` | The layout of every zone, as code. **Not idempotent**: delete the outliner folder `Zones` before running it again. |
-| `build_gameplay.py` | Boost pads, springs and ring trails, as code. **Not idempotent**: delete the outliner folder `Gameplay` first. |
+| `levelkit.py` | Terrain height read from the heightmap (`ground_z`, from `H_Course.png`) + parametric pieces: `ramp` (curved kicker), `quarter_pipe`, `half_pipe`, `pillar`, `arch`, `platform`, `box`. |
+| `build_course.py` | Dresses the course from `art/heightmaps/course.json`: start boost and gate, a ring every 25 m on the racing line, a curved kicker + ring arc + landmark tower on each big climb, a relaunch boost, finish gate and ring circle, player start on the summit. |
+| `clear_old_dressing.py` | Deletes everything built by the level scripts (labels `Course_*` and older prefixes, rings, springs, boost pads). Run it before `build_course.py` to rebuild. |
+| `delete_landscape.py` | Deletes the landscape and its World Partition pieces (before re-creating it from a heightmap). |
 
 ## Editor setting needed for tests
-`editor_allow_background_play.py` turns off *Use Less CPU when in Background*. Without it, PIE runs at ~3 FPS while the editor isn't focused and the physics tests are meaningless. Turn it back on in *Editor Preferences → General → Performance* when you're done, if you prefer.
+`editor_allow_background_play.py` turns off *Use Less CPU when in Background*. Without it, PIE runs at ~3 FPS while the editor isn't focused and the physics tests are meaningless. Turn it back on in *Editor Preferences → General → Performance* when you're done.
 
 ## Rules
 - `debug_*` scripts add **temporary** nodes. Always switch them `off` before committing.
 - Never commit with a debug hook on: run `check_all.py` and a quick `nodes.py` review first.
+- World Partition: load the whole map (*Window → World Partition → World Partition Editor*, select all, *Load Region from Selection*) before scripts that delete or count actors.
