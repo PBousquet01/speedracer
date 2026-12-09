@@ -310,6 +310,16 @@ Rolling barely loses speed on flat ground but pays a lot on climbs; running is e
 
 **The big jump** (play-test request "I want an actual ramp"): a 25 m curved launch ramp (6 m high, ≈25° at the lip) at the bottom of the drop-in (s = 262 m), **aimed** at the course point at s = 445 m rather than along the course heading, because the course curves right after (planned with `tools/ue_mcp/plan_big_jump.py`). The faster you arrive, the further you fly. Measured in Play: take-off ≈5400 cm/s, ≈100 m flight about 10 m above the lip, landing on the course's own descent with 88 % of the speed kept, back to 5700 cm/s. A ring arc traces the trajectory. *(A tabletop landing was tried and removed: the course curves, so a runner on the course met the table's side as a 6 m wall.)*
 
+**More jumps, same recipe** (`CREST_JUMPS` in `build_course.py`, planned with `tools/ue_mcp/plan_crest_jumps.py`): a 20 m ramp (+3 m, ≈19° launch) at the bottom of the valley before the medium crests at ≈930 m and ≈2850 m, aimed at the crest's far side, with a ring arc. Arrive fast and you fly over the top; arrive slow and you meet the rising side (the skill element). The big climbs (26–32 m) are too tall to clear and stay ridden.
+
+**Jump boosters** (play-test idea): a boost pad 15 m before each jump ramp, at 6000 cm/s. Two changes made them work:
+- `BP_BoostPad` now sets the horizontal speed to **max(current speed, BoostSpeed)**: a boost pad never slows a faster player down (it used to force 3500 cm/s).
+- Boost pads are **21 m wide** (actor scale Y 14): at 60 m/s nobody can aim at a 1.5 m pad (the test runner missed it 7 m to the side).
+
+Measured in Play on crest jump 1: 4640 → **5860** cm/s on the booster, take-off 5650, landing at the crest top with 93 % kept, 5750 cm/s on the way down (before the boosters: take-off 3720, landing on the rising side, down to 2600).
+
+*Known: most ramps still lose 3–15 % just before the lip; to be investigated.*
+
 **Bug found while testing it** — when CharacterMovement reports a floor without a valid hit (ramp seams, lips), the floor normal was zero, so gravity snapped to straight down for a few frames and Unreal cut the velocity component pointing up the slope (6025 → 4114 cm/s on the launch ramp). `ComputeTargetGravityDirection` now keeps the current gravity and `ApplySlopeAcceleration` skips the frame when the floor isn't a blocking, walkable hit.
 
 Result in Play (45 s, stick held + autopilot): always running covers **1370 m**, the skilled technique covers **1854 m (+35 %)** and stays ≈7500 cm/s for the first 800 m.

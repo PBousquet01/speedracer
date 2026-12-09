@@ -15,6 +15,7 @@ import course as C
 DATA = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "course.json")))
 PTS, LENGTH = DATA["points"], DATA["length_m"]
 RING, BOOST = "/Game/Game/World/BP_Ring", "/Game/Game/World/BP_BoostPad"
+PAD_SCALE = (1.5, 14.0, 1.0)       # boost pads span ~21 m of the 36 m lane: at 60 m/s you can't aim at a 1.5 m pad
 count = {"rings": 0, "boost": 0, "landmarks": 0}
 
 
@@ -45,7 +46,7 @@ BIG_CRESTS = [c * LENGTH for c, w, h in ((0.20, 80, 26), (0.44, 90, 32), (0.76, 
 
 # ---------------- start: boost pad into the drop-in, start gate
 x, y, z, hd = at(8)
-L.place(BOOST, "Course_Start_Boost", "Course/Start", (x, y, L.ground_z(x, y) + 5), (0, hd, 0), material=None)
+L.place(BOOST, "Course_Start_Boost", "Course/Start", (x, y, L.ground_z(x, y) + 5), (0, hd, 0), PAD_SCALE, material=None)
 count["boost"] += 1
 x, y, z, hd = at(22)
 L.arch("Course_StartGate", "Course/Start", x, y, hd, span=4400, height=1800, thickness=500)
@@ -114,9 +115,40 @@ for k in range(10):
     ring(f"Course_BigJumpRing_{k}", "Course/Rings", rx, ry, lip_z + vz * t - 0.5 * G * t * t + 100)
 count["landmarks"] += 1
 
+# ---------------- crest jumps: same recipe as the big jump, over the medium crests (planned with plan_crest_jumps.py).
+# Ramp at the bottom of the valley before the crest, aimed at the crest's far side; arrive fast and you fly over the
+# top onto the way down, arrive slow and you meet the crest's rising side (that's the skill element).
+CREST_JUMPS = [dict(s0=842, aim_s=957, length=2000, rise=300, speed=5600, launch_deg=19),
+               dict(s0=2762, aim_s=2877, length=2000, rise=300, speed=5900, launch_deg=18)]
+for n, j in enumerate(CREST_JUMPS, 1):
+    jx, jy = at(j["s0"])[:2]
+    tx, ty = at(j["aim_s"])[:2]
+    jhd = math.degrees(math.atan2(ty - jy, tx - jx))
+    L.ramp(f"Course_CrestJump_{n}", "Course/CrestJumps", jx, jy, jhd, length=j["length"], rise=j["rise"], width=2400, segments=6)
+    jh = math.radians(jhd)
+    lx, ly = jx + math.cos(jh) * j["length"], jy + math.sin(jh) * j["length"]
+    lz = L.ground_z(lx, ly) + j["rise"]
+    jvx, jvz = j["speed"] * math.cos(math.radians(j["launch_deg"])), j["speed"] * math.sin(math.radians(j["launch_deg"]))
+    for k in range(8):
+        t = 0.25 + k * 0.25
+        rx, ry = lx + math.cos(jh) * jvx * t, ly + math.sin(jh) * jvx * t
+        ring(f"Course_CrestJumpRing_{n}_{k}", "Course/Rings", rx, ry, lz + jvz * t - 0.5 * 1715.0 * t * t + 100)
+
+# ---------------- jump boosters: a boost pad 15 m before each jump ramp, aimed like the ramp, so everyone arrives
+# with at least JUMP_BOOST_SPEED (a boost pad never slows a faster player down).
+JUMP_BOOST_SPEED = 6000.0
+for name, s_ramp, aim in [("BigJump", BIG_JUMP["s0"], BIG_JUMP["aim_s"])] + \
+        [(f"CrestJump{n}", j["s0"], j["aim_s"]) for n, j in enumerate(CREST_JUMPS, 1)]:
+    px, py = at(s_ramp - 15)[:2]
+    tx, ty = at(aim)[:2]
+    pyaw = math.degrees(math.atan2(ty - py, tx - px))
+    pad = L.place(BOOST, f"Course_{name}_Boost", "Course/Boosts", (px, py, L.ground_z(px, py) + 5), (0, pyaw, 0), PAD_SCALE, material=None)
+    ue.call("Obj", "set_properties", {"instance": pad, "values": json.dumps({"BoostSpeed": JUMP_BOOST_SPEED})})
+    count["boost"] += 1
+
 # ---------------- relaunch after the biggest climb (the slowest spot when running, see simulate_course.py)
 x, y, z, hd = at(0.79 * LENGTH)
-L.place(BOOST, "Course_Relaunch_Boost", "Course/Boosts", (x, y, L.ground_z(x, y) + 5), (0, hd, 0), material=None)
+L.place(BOOST, "Course_Relaunch_Boost", "Course/Boosts", (x, y, L.ground_z(x, y) + 5), (0, hd, 0), PAD_SCALE, material=None)
 count["boost"] += 1
 
 # ---------------- finish: gate and a ring circle in the bowl
@@ -138,4 +170,5 @@ must(ue.call("Actor", "set_actor_transform", {"actor": ps, "xform": {"location":
 
 must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
 print(count)
+
 
