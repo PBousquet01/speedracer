@@ -308,6 +308,10 @@ Rolling barely loses speed on flat ground but pays a lot on climbs; running is e
 - **Cliff set piece** at the start: the start boost pad → `Course_CliffRamp` right at the edge of the summit pad → you fly off the cliff into the 35° drop-in (8 rings trace the fall). Measured: takeoff 3560 cm/s, 55 m flight, landing 4090 (84 % kept), 6190 cm/s at 255 m.
 - **Downhill ramps** (`Course_Ramp_2..4`, 12 m long, 1.2 m kick, 6-ring arc) at the start of the far side of each big climb (672, 1470, 2530 m: the descents of 65 m or more). Measured: 94–95 % of the speed kept on landing, and the runner speeds up during the flight.
 
+**The big jump** (play-test request "I want an actual ramp"): a 25 m curved launch ramp (6 m high, ≈25° at the lip) at the bottom of the drop-in (s = 262 m), **aimed** at the course point at s = 445 m rather than along the course heading, because the course curves right after (planned with `tools/ue_mcp/plan_big_jump.py`). The faster you arrive, the further you fly. Measured in Play: take-off ≈5400 cm/s, ≈100 m flight about 10 m above the lip, landing on the course's own descent with 88 % of the speed kept, back to 5700 cm/s. A ring arc traces the trajectory. *(A tabletop landing was tried and removed: the course curves, so a runner on the course met the table's side as a 6 m wall.)*
+
+**Bug found while testing it** — when CharacterMovement reports a floor without a valid hit (ramp seams, lips), the floor normal was zero, so gravity snapped to straight down for a few frames and Unreal cut the velocity component pointing up the slope (6025 → 4114 cm/s on the launch ramp). `ComputeTargetGravityDirection` now keeps the current gravity and `ApplySlopeAcceleration` skips the frame when the floor isn't a blocking, walkable hit.
+
 Result in Play (45 s, stick held + autopilot): always running covers **1370 m**, the skilled technique covers **1854 m (+35 %)** and stays ≈7500 cm/s for the first 800 m.
 
 ### Course dressing (task 14)

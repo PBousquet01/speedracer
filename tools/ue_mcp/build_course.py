@@ -87,6 +87,33 @@ for n, s0 in enumerate(RAMP_SPOTS, 1):
         rx, ry, rz, rhd = at(s0 + 12 + 40 * t)
         ring(f"Course_RampRing_{n}_{k}", "Course/Rings", rx, ry, L.ground_z(rx, ry) + 150 + 300 * 4 * t * (1 - t))
 
+# ---------------- the big jump: launch ramp at the bottom of the drop-in, aimed along the course so the landing is
+# the course's own descent (planned with plan_big_jump.py, measured in Play: take-off ~5400 cm/s, ~100 m flight,
+# 88 % of the speed kept on landing). The faster you arrive, the further you fly. No tabletop: the course curves,
+# so a runner on the course met the table's side as a 6 m wall.
+BIG_JUMP = dict(s0=262, length=2500, rise=600, aim_s=445, launch_deg=25, speed=5400)
+bx, by, bhd = at(BIG_JUMP["s0"])[0], at(BIG_JUMP["s0"])[1], 0.0
+ax, ay = at(BIG_JUMP["aim_s"])[:2]
+bhd = math.degrees(math.atan2(ay - by, ax - bx))
+L.ramp("Course_BigJump_Launch", "Course/BigJump", bx, by, bhd, length=BIG_JUMP["length"], rise=BIG_JUMP["rise"], width=2400, segments=8)
+h = math.radians(bhd)
+lip_x, lip_y = bx + math.cos(h) * BIG_JUMP["length"], by + math.sin(h) * BIG_JUMP["length"]
+
+
+def along_flight(d_m):
+    return lip_x + math.cos(h) * d_m * 100, lip_y + math.sin(h) * d_m * 100
+
+
+# ring arc along the trajectory at the expected take-off speed
+G, v = 1715.0, BIG_JUMP["speed"]
+vx, vz = v * math.cos(math.radians(BIG_JUMP["launch_deg"])), v * math.sin(math.radians(BIG_JUMP["launch_deg"]))
+lip_z = L.ground_z(lip_x, lip_y) + BIG_JUMP["rise"]
+for k in range(10):
+    t = 0.3 + k * 0.3
+    rx, ry = along_flight(vx * t / 100)
+    ring(f"Course_BigJumpRing_{k}", "Course/Rings", rx, ry, lip_z + vz * t - 0.5 * G * t * t + 100)
+count["landmarks"] += 1
+
 # ---------------- relaunch after the biggest climb (the slowest spot when running, see simulate_course.py)
 x, y, z, hd = at(0.79 * LENGTH)
 L.place(BOOST, "Course_Relaunch_Boost", "Course/Boosts", (x, y, L.ground_z(x, y) + 5), (0, hd, 0), material=None)

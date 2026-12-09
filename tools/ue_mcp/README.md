@@ -29,6 +29,8 @@ Run everything from this folder: `python <script>.py`.
 | `test_openworld_spawn.py` | `L_OpenWorld`: the runner spawns on the ground with no component warnings. |
 | `test_course_start.py [seconds]` | `L_OpenWorld`: run from the summit with the stick held and an autopilot that steers along the course; logs distance, offset from the racing line, speed and rings. Needs `debug_hold_forward.py on` first (and `off` afterwards). |
 | `test_course_vs_sim.py [seconds]` | `L_OpenWorld`: same autopilot run, printing the game speed next to the simulated speed at the same distance. With `debug_hold_forward.py on` = "always run"; with `debug_auto_roll.py on` = skilled player (rolls while descending, stands up while climbing). Switch the hook `off` afterwards. |
+| `analyze_course_log.py <from_m> <to_m>` | Prints the per-frame log of the last Play run between two course distances (needs `debug_surface_log.py on` during the run). |
+| `plan_big_jump.py <s0> <length> <rise> <speed> <launch_deg> [aim_s]` | Plans a launch ramp: flight length, apex, landing point on the course and drift from the racing line. |
 | `check_terrain_import.py [scale]` | Traces the landscape along the course and compares with the designed heights (should be within a few cm). |
 | `compare_heightmaps.py` | Compares the landscape with the old and new heightmaps (diagnosis of a bad import). |
 | `audit_duplicates.py` | Lists actors sharing a label (load the whole World Partition map first). |
