@@ -47,9 +47,18 @@ BIG_CRESTS = [c * LENGTH for c, w, h in ((0.20, 80, 26), (0.44, 90, 32), (0.76, 
 x, y, z, hd = at(8)
 L.place(BOOST, "Course_Start_Boost", "Course/Start", (x, y, L.ground_z(x, y) + 5), (0, hd, 0), material=None)
 count["boost"] += 1
-x, y, z, hd = at(30)
+x, y, z, hd = at(22)
 L.arch("Course_StartGate", "Course/Start", x, y, hd, span=4400, height=1800, thickness=500)
 count["landmarks"] += 1
+# set piece: the start boost sends you into a ramp right at the edge of the summit pad (the pad is flat up to 40 m,
+# then the drop-in falls at 35 deg): you fly off the cliff and land on the steep descent, keeping your speed.
+x, y, z, hd = at(26)
+L.ramp("Course_CliffRamp", "Course/Start", x, y, hd, length=1200, rise=150, width=2400, segments=4)
+for k in range(8):
+    t = (k + 0.5) / 8
+    rx, ry, rz, rhd = at(40 + 90 * t)
+    lip = L.ground_z(*at(38)[:2]) + 150
+    ring(f"Course_CliffRing_{k}", "Course/Rings", rx, ry, lip + 100 - 0.5 * 1715 * (90 * t * 100 / 3500) ** 2 / 100 * 100 / 100)
 
 # ---------------- racing line: a ring every 25 m
 s = 45.0
@@ -64,6 +73,19 @@ for n, sc in enumerate(BIG_CRESTS, 1):
     tx, ty = side(px, py, phd, 48)
     L.pillar(f"Course_Tower_{n}", "Course/Landmarks", tx, ty, 3500, 900)
     count["landmarks"] += 1
+
+# ---------------- downhill ramps: placed at the START of a long descent, so the jump follows the slope and lands
+# further down the same slope (no speed lost). Spots = the descents of 65 m or more steeper than 5 deg
+# (start drop-in and the far side of each big climb). Short and gentle: at 60-75 m/s a 1.2 m kick is plenty.
+RAMP_SPOTS = (672, 1470, 2530)      # (the drop-in has its own set piece: the cliff ramp at the start)
+for n, s0 in enumerate(RAMP_SPOTS, 1):
+    x, y, z, hd = at(s0)
+    L.ramp(f"Course_Ramp_{n}", "Course/Ramps", x, y, hd, length=1200, rise=120, width=2400, segments=4)
+    count["ramps"] = count.get("ramps", 0) + 1
+    for k in range(6):
+        t = (k + 0.5) / 6
+        rx, ry, rz, rhd = at(s0 + 12 + 40 * t)
+        ring(f"Course_RampRing_{n}_{k}", "Course/Rings", rx, ry, L.ground_z(rx, ry) + 150 + 300 * 4 * t * (1 - t))
 
 # ---------------- relaunch after the biggest climb (the slowest spot when running, see simulate_course.py)
 x, y, z, hd = at(0.79 * LENGTH)

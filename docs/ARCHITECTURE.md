@@ -304,6 +304,10 @@ Rolling barely loses speed on flat ground but pays a lot on climbs; running is e
 1. **Landings threw speed away**: CharacterMovement drops the vertical part of the velocity on landing. New `AC_MomentumMovement.HandleLanded(ImpactNormal)` (tooltip: "On landing, turn the fall into speed along the ground: keeps at least LandingSpeedRetention of the total speed.") called by `BP_RunnerCharacter`'s `EventOnLanded` (the character only routes it). New profile field `LandingSpeedRetention` (0–1, category `Movement|Air`, 0.8 in both profiles). Measured: after the big jump the runner kept ≈5400 cm/s instead of ≈4100.
 2. **The kickers on top of the big climbs were the real speed killers**: at 60–75 m/s they threw the runner over the whole downslope (flights of 120 m, landing 30 m off the line on flat ground or a wall). Removed; the climbs are now ridden over and down the far side. Jump pads belong where a gap and a downhill landing are designed for them.
 
+**Ramps, the right way** (play-test request "I still want ramps"): ramps go at the **start of a long descent**, never on a crest, so the jump follows the slope and lands further down the same slope. `build_course.py` places:
+- **Cliff set piece** at the start: the start boost pad → `Course_CliffRamp` right at the edge of the summit pad → you fly off the cliff into the 35° drop-in (8 rings trace the fall). Measured: takeoff 3560 cm/s, 55 m flight, landing 4090 (84 % kept), 6190 cm/s at 255 m.
+- **Downhill ramps** (`Course_Ramp_2..4`, 12 m long, 1.2 m kick, 6-ring arc) at the start of the far side of each big climb (672, 1470, 2530 m: the descents of 65 m or more). Measured: 94–95 % of the speed kept on landing, and the runner speeds up during the flight.
+
 Result in Play (45 s, stick held + autopilot): always running covers **1370 m**, the skilled technique covers **1854 m (+35 %)** and stays ≈7500 cm/s for the first 800 m.
 
 ### Course dressing (task 14)
