@@ -1,0 +1,202 @@
+{
+ "jumps": [
+  {
+   "hill_top_s": 400,
+   "descent_bottom_s": 570,
+   "s0": 290,
+   "aim_s": 440,
+   "ramp_length": 2000,
+   "rise": 428,
+   "launch_deg": 22,
+   "speed": 5500,
+   "yaw_deg": 9.17,
+   "lip": [
+    -41972,
+    -76525,
+    6207
+   ],
+   "land_s": 430,
+   "land_offline_m": 0.9,
+   "min_clearance_m": 4.0,
+   "apex_m": 11.3,
+   "impact_deg": 10.6,
+   "flight_s": 2.46
+  },
+  {
+   "hill_top_s": 660,
+   "descent_bottom_s": 850,
+   "s0": 530,
+   "aim_s": 700,
+   "ramp_length": 2000,
+   "rise": 578,
+   "launch_deg": 32,
+   "speed": 5750,
+   "yaw_deg": 32.02,
+   "lip": [
+    -18905,
+    -70658,
+    5594
+   ],
+   "land_s": 700,
+   "land_offline_m": 1.4,
+   "min_clearance_m": 4.8,
+   "apex_m": 24.7,
+   "impact_deg": 6.9,
+   "flight_s": 3.16
+  },
+  {
+   "hill_top_s": 930,
+   "descent_bottom_s": 1110,
+   "s0": 810,
+   "aim_s": 950,
+   "ramp_length": 2000,
+   "rise": 433,
+   "launch_deg": 24,
+   "speed": 5750,
+   "yaw_deg": 72.55,
+   "lip": [
+    581,
+    -51893,
+    4914
+   ],
+   "land_s": 960,
+   "land_offline_m": 3.0,
+   "min_clearance_m": 4.1,
+   "apex_m": 14.5,
+   "impact_deg": 10.7,
+   "flight_s": 2.6
+  },
+  {
+   "hill_top_s": 1190,
+   "descent_bottom_s": 1350,
+   "s0": 1070,
+   "aim_s": 1230,
+   "ramp_length": 2000,
+   "rise": 479,
+   "launch_deg": 27,
+   "speed": 5750,
+   "yaw_deg": 133.2,
+   "lip": [
+    -368,
+    -27770,
+    4488
+   ],
+   "land_s": 1230,
+   "land_offline_m": 0.6,
+   "min_clearance_m": 4.7,
+   "apex_m": 18.1,
+   "impact_deg": 7.1,
+   "flight_s": 2.84
+  },
+  {
+   "hill_top_s": 1460,
+   "descent_bottom_s": 1640,
+   "s0": 1320,
+   "aim_s": 1480,
+   "ramp_length": 2000,
+   "rise": 583,
+   "launch_deg": 32,
+   "speed": 6250,
+   "yaw_deg": 151.32,
+   "lip": [
+    -18417,
+    -10668,
+    4131
+   ],
+   "land_s": 1540,
+   "land_offline_m": 4.3,
+   "min_clearance_m": 4.1,
+   "apex_m": 29.2,
+   "impact_deg": 20.7,
+   "flight_s": 3.86
+  },
+  {
+   "hill_top_s": 1990,
+   "descent_bottom_s": 2170,
+   "s0": 1870,
+   "aim_s": 2010,
+   "ramp_length": 2000,
+   "rise": 470,
+   "launch_deg": 27,
+   "speed": 5500,
+   "yaw_deg": 62.12,
+   "lip": [
+    -41724,
+    31495,
+    3010
+   ],
+   "land_s": 2020,
+   "land_offline_m": 2.7,
+   "min_clearance_m": 4.9,
+   "apex_m": 16.6,
+   "impact_deg": 9.8,
+   "flight_s": 2.74
+  },
+  {
+   "hill_top_s": 2250,
+   "descent_bottom_s": 2410,
+   "s0": 2135,
+   "aim_s": 2270,
+   "ramp_length": 2000,
+   "rise": 523,
+   "launch_deg": 29,
+   "speed": 5500,
+   "yaw_deg": 25.82,
+   "lip": [
+    -24802,
+    50770,
+    2614
+   ],
+   "land_s": 2280,
+   "land_offline_m": 1.6,
+   "min_clearance_m": 4.1,
+   "apex_m": 18.9,
+   "impact_deg": 6.6,
+   "flight_s": 2.7
+  },
+  {
+   "hill_top_s": 2520,
+   "descent_bottom_s": 2710,
+   "s0": 2385,
+   "aim_s": 2560,
+   "ramp_length": 2000,
+   "rise": 586,
+   "launch_deg": 33,
+   "speed": 6000,
+   "yaw_deg": -6.81,
+   "lip": [
+    -1179,
+    57284,
+    2229
+   ],
+   "land_s": 2570,
+   "land_offline_m": 1.2,
+   "min_clearance_m": 4.4,
+   "apex_m": 28.4,
+   "impact_deg": 6.1,
+   "flight_s": 3.42
+  },
+  {
+   "hill_top_s": 2850,
+   "descent_bottom_s": 3040,
+   "s0": 2740,
+   "aim_s": 2950,
+   "ramp_length": 2000,
+   "rise": 442,
+   "launch_deg": 25,
+   "speed": 5500,
+   "yaw_deg": -41.82,
+   "lip": [
+    32145,
+    47290,
+    1443
+   ],
+   "land_s": 2880,
+   "land_offline_m": 4.1,
+   "min_clearance_m": 4.3,
+   "apex_m": 14.4,
+   "impact_deg": 8.6,
+   "flight_s": 2.6
+  }
+ ]
+}

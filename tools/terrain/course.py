@@ -58,6 +58,11 @@ def _smooth_bump(s, centre, width, height):
     return height * 0.5 * (1 + np.cos(math.pi * t))
 
 
+# Hills ("cliffs"): (centre as a fraction of the course length, half-width m, height m). Also read by the jump planner.
+HILLS = ((0.12, 60, 12), (0.20, 80, 26), (0.28, 60, 14), (0.36, 70, 18), (0.44, 90, 32),
+         (0.60, 60, 15), (0.68, 70, 20), (0.76, 100, 30), (0.86, 60, 14))
+
+
 def height_profile(s, length):
     """Course floor height (m) along s. Built from smooth pieces only (no creases)."""
     f = s / length
@@ -67,8 +72,7 @@ def height_profile(s, length):
     h = base.copy()
     # "cliffs": smooth crests you run up and over at speed, about every 250 m (each one paid for by the descent
     # before it). Sizes vary so the rhythm isn't monotonous; the three big ones are the landmark climbs.
-    for c, w, hgt in ((0.12, 60, 12), (0.20, 80, 26), (0.28, 60, 14), (0.36, 70, 18), (0.44, 90, 32),
-                      (0.60, 60, 15), (0.68, 70, 20), (0.76, 100, 30), (0.86, 60, 14)):
+    for c, w, hgt in HILLS:
         h += _smooth_bump(s, c * length, w, hgt)
     # pump waves: small rollers on a steady descent
     pump = (f > 0.50) & (f < 0.56)
