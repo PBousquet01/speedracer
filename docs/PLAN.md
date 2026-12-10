@@ -70,6 +70,16 @@ Known issues (next):
 - `BP_Ring`'s visual mesh also blocks (collision preset `BlockAllDynamic`), like the boost pads did.
 - Play-test: "feels awesome … lacks a bit of WOW effects because the path is extremely simple".
 
+### Next: WOW effects, one at a time (play-test feedback, Dec 9)
+
+Feedback: "feels awesome, but lacks a bit of WOW effects because the path is extremely simple". Do these in order, one per session, play-test after each (CLAUDE.md rule 9). Each one reuses what exists before adding code.
+
+1. **High route with bounce pads.** On a few hills, a chain of `BP_Spring` (already a bounce pad: launches any Character along its up axis; only placed in `L_Sandbox` so far) throws you onto a raised line of floating platforms / a ridge above the course, then drops you onto a big descent. Skilled players take it and go faster; the ground path stays. Plan the bounces with the same flight model as `plan_crest_jumps.py`; build with `levelkit` platforms in `build_course.py`. A tilted spring may be all that's needed for angled bounces (no new Blueprint).
+2. **Launch moments that feel big.** `BP_LaunchRamp` and `BP_Spring` announce a launch through an Event Dispatcher (e.g. `OnLaunched`); the camera reacts (FOV / distance kick in `AC_SpeedCamera`'s profile), plus a short slow-motion at the apex of the biggest jumps and a simple speed trail. World objects never reference the camera (Dependency Inversion: the runner's components listen).
+3. **One loop set piece.** A big loop at the bottom of the steepest descent, where you arrive at full speed. Wall / loop running already works (`AC_SurfaceAlignment`, sandbox `TestLoop`); this is mostly `levelkit` geometry. (A corkscrew needs a spline track: later.)
+4. **Scenery that sells the speed.** Giant arches / rings to fly through at each jump's apex, tall structures close to the flight paths and along the fast descents (speed only reads when things pass close), never with hard sides on the racing line.
+5. **Canyon / half-pipe section.** A stretch where the course narrows into a half-pipe you can ride up the walls (wall running exists).
+
 ## Still to do by hand
 - Paste the **tooltips and comment boxes** listed in ARCHITECTURE.md (the MCP tools can't write them).
 - Play-test **holding Left Shift** (the tools can't hold a key in Play).
