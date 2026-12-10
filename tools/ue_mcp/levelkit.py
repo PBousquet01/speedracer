@@ -72,12 +72,15 @@ def ramp(label, folder, x, y, yaw, length=2000, rise=300, width=1200, thickness=
         cd, cz = d0 + step / 2 - nx * thickness / 2, z0 + step * math.tan(a) / 2 - nz * thickness / 2
         cx, cy = _rot(cd, 0, yaw)
         box(f"{label}_{i}", folder, (x + cx, y + cy, cz), (seg, width, thickness), math.degrees(a), yaw)
-    # support block under the lip, kept 1 m below the ramp surface so it can never stick out
+    # support block under the lip (from lip - 3.5 m to lip - 0.5 m). Its flat top is kept 1 m below the ramp surface
+    # at the block's REAR edge, the lowest point of the surface above it: on a steep ramp a top level with the lip
+    # would stick out through the surface and stop the runner like a wall.
     lip_d, lip_z = pts[-1]
     sx, sy = _rot(lip_d - 200, 0, yaw)
     g = gz_at(lip_d - 200)
-    if lip_z - 100 - g > 100:
-        box(label + "_Support", folder, (x + sx, y + sy, (g + lip_z - 100) / 2 - 50), (300, width * 0.8, lip_z - 100 - g + 100), 0, yaw)
+    top = np.interp(lip_d - 350, [p[0] for p in pts], [p[1] for p in pts]) - 100
+    if top - g > 100:
+        box(label + "_Support", folder, (x + sx, y + sy, (g + top) / 2 - 50), (300, width * 0.8, top - g + 100), 0, yaw)
 
 
 def quarter_pipe(label, folder, x, y, yaw, radius=800, width=2000, segments=16, thickness=40, z=None):

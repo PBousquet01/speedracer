@@ -55,16 +55,20 @@ The first map is a set of separate spots. Part 3 turns it into a **course built 
 | 16 | **Loops**: `BP_Loop`, a loop actor built around a spline. Entered fast enough, it carries the runner around the spline (speed kept, slope physics applied), with a sideways offset so the exit lands beside the entrance; too slow → you fall off at the top. 2 loops on the course at fast spots. | Run into a loop at speed and come out the other side |
 | 17 | **Jump pads**: `BP_JumpPad` (aimed launch towards a target point, so the landing is always a designed downhill). Used for shortcuts and high lines above the walls. | Hit a jump pad and land on the downslope it aims at |
 
-### Next session: jumps that clear the hills (play-test feedback, Dec 9)
+### Done: jumps that clear the hills (play-test feedback, Dec 9)
 
-Feedback: the perfect run was bad; **boost pads must stay small**; **jumps must clear the hills and land on the slope going down**.
-Done: boost pads back to normal size (positions kept, one was moved by hand because it was in the ground).
-Problem measured: the curved ramps lose 15–40 % of the speed while climbing them (worse the faster you arrive: 7200 → 4400 cm/s on the big jump ramp), so physical ramps can't throw you over a hill reliably.
+Feedback was: the perfect run was bad; boost pads must stay small; jumps must clear the hills and land on the slope going down.
+1. ✅ **`BP_LaunchRamp`** (Game/World): trigger at a ramp's lip, exact take-off (`LaunchSpeed`, `LaunchAngleDeg`). Depends only on engine `Character`.
+2. ✅ **Planner** (`plan_crest_jumps.py` → `art/heightmaps/jumps.json`): one jump per hill, big climbs included; ≥ 4 m above the terrain, lands on the far descent with the stick held or released, < 8 m from the line. Downhill ramps at 672 / 1470 / 2530 m removed.
+3. ✅ Launch trigger + small boost pad on each jump ramp; `build_course.py` rebuilds everything.
+4. ✅ **Perfect run**: autopilot aims at each pad; the "runner lost at 335 m" was the autopilot teleporting it. Fixed on the way: speed cap braking every launch in the air, ramp supports poking through steep ramps, boost pads blocking the runner. Result: run finishes in ≈ 68 s, all 9 jumps land on their descent (80–96 % of the air speed kept). Hand play-test: "feels great, playing well feels rewarded".
 
-1. **`BP_LaunchRamp`** (Game/World): a trigger at the lip of a ramp sets the launch exactly: direction = actor forward tilted up by `LaunchAngleDeg`, speed = `LaunchSpeed` (fixed, so the landing is predictable). Depends only on engine `Character` (same pattern as `BP_BoostPad`). The curved ramp stays as the visual / ridable part.
-2. **Planner** (extend `plan_crest_jumps.py`): for each hill, search ramp position, launch angle and speed so the flight stays ≥ 4 m above the terrain, lands **on the hill's far descent** (between the top and the bottom of the descent) and < 8 m from the racing line. Include the big climbs (26–32 m). Remove the downhill ramps at 672 / 1470 / 2530 m if a hill jump lands there.
-3. Place a launch trigger on each jump ramp; small boost pad before each one.
-4. **Perfect run** (`tools/ue_mcp/test_perfect_run.py`): steer onto each boost pad when approaching it (pads are small), re-run, then check the report (no sudden speed losses on the ground, every jump lands on a descent). Note: the last run lost the runner at 335 m (actor destroyed) — check why.
+Known issues (next):
+- **Jump 5 (32 m hill)**: its ramp starts at 1420 m, 70 m up the climb, so its boost pad lies on the steep slope (pitched 24°). Hitting that pad throws the runner off *before* the launch trigger: it flew 320 m and landed 134 m off the line in the last perfect run. Jump 4's ramp (1150 m) is also 40 m up its climb. Fix ready to try: in `plan_crest_jumps.py`, only allow ramps up to ~20 m past the valley's low point (jumps 1–3 and 6–9 stay identical, the planner is deterministic), then rebuild.
+- The autopilot hits only a few pads (it lands 50–80 m before each one, 30–50° off its axis; a human does better).
+- A 12 % dip on the pump-wave rollers at ≈ 1750 m.
+- `BP_Ring`'s visual mesh also blocks (collision preset `BlockAllDynamic`), like the boost pads did.
+- Play-test: "feels awesome … lacks a bit of WOW effects because the path is extremely simple".
 
 ## Still to do by hand
 - Paste the **tooltips and comment boxes** listed in ARCHITECTURE.md (the MCP tools can't write them).

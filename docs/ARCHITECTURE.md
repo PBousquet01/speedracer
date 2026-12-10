@@ -67,14 +67,14 @@ Data flow: **Input → Character → Components → CharacterMovement**. Lower l
 | `ApplySlopeAcceleration(DeltaSeconds)` | function | Adds the part of gravity that runs along the floor to the velocity: downhill speeds up, uphill slows down. Strength = SlopeGravityMultiplier. |
 | `ClampToTopSpeed` | function | Caps the velocity at TopSpeed. |
 | `EventBeginPlay` | event | Caches CharacterMovement, then applies the profile. If the owner isn't a Character: warning + tick disabled. |
-| `EventTick` | event | On the ground → ApplySlopeAcceleration. Always → ClampToTopSpeed. |
+| `EventTick` | event | Sequence: (1) on the ground → ApplySlopeAcceleration; (2) always → UpdateSpeedCap, ClampToTopSpeed. |
 
 **How the slope physics works** (for the oral defense): gravity `g` is split in two. The part pushing *into* the floor is cancelled by the floor; the part *along* the floor (`ProjectVectorOnToPlane(g, floorNormal)`) is what a real ball would feel. We add it to the velocity every frame (`AddImpulse` with *Velocity Change*). It deliberately uses **world** gravity `(0, 0, GravityZ)`, not the character's rotated gravity: that way climbing a loop costs speed and coming down gives it back, like real physics.
 
 **Comment boxes to add**
 - `ApplyMovementProfile`: around *Is Valid*: "Guard: a profile must be assigned on the component." Around the *Set…* chain: "Copy each tuning value onto CharacterMovement. Data lives in the Data Asset, not here (Open/Closed)."
 - `ApplySlopeAcceleration`: around *Get Current Floor → Break Hit Result*: "Floor normal under the runner." Around *Gravity Direction × |Gravity Z|*: "Gravity vector, works with rotated gravity." Around *Project Vector On To Plane → Add Impulse*: "Keep only the part of gravity along the floor and add it to the velocity."
-- `EventGraph`: around BeginPlay: "Cache the movement component once." Around Tick: "Slopes only matter on the ground; the speed cap always applies."
+- `EventGraph`: around BeginPlay: "Cache the movement component once." Around Tick: "Slopes only matter on the ground. The speed cap follows the speed everywhere, also in the air: otherwise CharacterMovement brakes every launch back to the last ground speed."
 
 **Tested** (task 2): same start speed 1000 cm/s, no input, after 0.5 s → downhill 774, flat 0, uphill ≈ 0 (starts sliding back). *(Measured before BrakingFriction was added in task 3.)*
 
@@ -256,7 +256,7 @@ Built by `tools/ue_mcp/build_gameplay.py`, outliner folder `Gameplay/<Zone>`: **
 ### Downhill feel fix (task 11, after play-testing)
 
 Play-test feedback: "I don't feel the acceleration going downhill". Two causes, both fixed in `AC_MomentumMovement`:
-1. **CharacterMovement brakes anything above `MaxWalkSpeed`** while the stick is held, so slope gains were erased. New function `UpdateSpeedCap(DeltaSeconds)` (tooltip: "While on the ground, raise the speed cap to the current speed so slope gains are kept; the extra speed fades at OverspeedDecay.") sets `MaxWalkSpeed = max(MaxRunSpeed, speed − OverspeedDecay × dt)` every tick on the ground.
+1. **CharacterMovement brakes anything above `MaxWalkSpeed`** while the stick is held, so slope gains were erased. New function `UpdateSpeedCap(DeltaSeconds)` (tooltip: "Raise the speed cap to the current speed so slope gains and launches are kept; the extra speed fades at OverspeedDecay.") sets `MaxWalkSpeed = max(MaxRunSpeed, speed − OverspeedDecay × dt)` every tick (on the ground only until Dec 9, see *Jumps that clear the hills*).
 2. **The slope gain arrived one frame late** (`AddImpulse` is only applied during the next movement update, after the cap was computed). `ApplySlopeAcceleration` now adds the gain to the velocity directly (`SetVelocity`).
 
 New profile field `OverspeedDecay` (cm/s², category `Movement|Ground`): "How fast extra speed (above MaxRunSpeed) fades on flat ground while running." Retuned values, closer to the genre's exaggerated slopes: Default `SlopeGravityMultiplier` 2.5, `OverspeedDecay` 100. Rolling `SlopeGravityMultiplier` 3.5, `OverspeedDecay` 50, `BrakingFriction` 0.02.
@@ -307,7 +307,9 @@ Rolling barely loses speed on flat ground but pays a lot on climbs; running is e
 
 **Ramps, the right way** (play-test request "I still want ramps"): ramps go at the **start of a long descent**, never on a crest, so the jump follows the slope and lands further down the same slope. `build_course.py` places:
 - **Cliff set piece** at the start: the start boost pad → `Course_CliffRamp` right at the edge of the summit pad → you fly off the cliff into the 35° drop-in (8 rings trace the fall). Measured: takeoff 3560 cm/s, 55 m flight, landing 4090 (84 % kept), 6190 cm/s at 255 m.
-- **Downhill ramps** (`Course_Ramp_2..4`, 12 m long, 1.2 m kick, 6-ring arc) at the start of the far side of each big climb (672, 1470, 2530 m: the descents of 65 m or more). Measured: 94–95 % of the speed kept on landing, and the runner speeds up during the flight.
+- *(Removed Dec 9: the hill jumps fly over these spots.)* **Downhill ramps** (`Course_Ramp_2..4`, 12 m long, 1.2 m kick, 6-ring arc) at the start of the far side of each big climb (672, 1470, 2530 m: the descents of 65 m or more). Measured: 94–95 % of the speed kept on landing, and the runner speeds up during the flight.
+
+*(The big jump and the crest jumps below were replaced on Dec 9 by one planned jump per hill, see* Jumps that clear the hills*.)*
 
 **The big jump** (play-test request "I want an actual ramp"): a 25 m curved launch ramp (6 m high, ≈25° at the lip) at the bottom of the drop-in (s = 262 m), **aimed** at the course point at s = 445 m rather than along the course heading, because the course curves right after (planned with `tools/ue_mcp/plan_big_jump.py`). The faster you arrive, the further you fly. Measured in Play: take-off ≈5400 cm/s, ≈100 m flight about 10 m above the lip, landing on the course's own descent with 88 % of the speed kept, back to 5700 cm/s. A ring arc traces the trajectory. *(A tabletop landing was tried and removed: the course curves, so a runner on the course met the table's side as a 6 m wall.)*
 
@@ -315,7 +317,7 @@ Rolling barely loses speed on flat ground but pays a lot on climbs; running is e
 
 **Jump boosters** (play-test idea): a boost pad 15 m before each jump ramp, at 6000 cm/s. Two changes made them work:
 - `BP_BoostPad` now sets the horizontal speed to **max(current speed, BoostSpeed)**: a boost pad never slows a faster player down (it used to force 3500 cm/s).
-- Boost pads are **21 m wide** (actor scale Y 14): at 60 m/s nobody can aim at a 1.5 m pad (the test runner missed it 7 m to the side).
+- Boost pads were made **21 m wide** (actor scale Y 14) — undone after play-testing: small pads make aiming part of the skill.
 
 Measured in Play on crest jump 1: 4640 → **5860** cm/s on the booster, take-off 5650, landing at the crest top with 93 % kept, 5750 cm/s on the way down (before the boosters: take-off 3720, landing on the rising side, down to 2600).
 
@@ -324,6 +326,26 @@ Measured in Play on crest jump 1: 4640 → **5860** cm/s on the booster, take-of
 **Bug found while testing it** — when CharacterMovement reports a floor without a valid hit (ramp seams, lips), the floor normal was zero, so gravity snapped to straight down for a few frames and Unreal cut the velocity component pointing up the slope (6025 → 4114 cm/s on the launch ramp). `ComputeTargetGravityDirection` now keeps the current gravity and `ApplySlopeAcceleration` skips the frame when the floor isn't a blocking, walkable hit.
 
 Result in Play (45 s, stick held + autopilot): always running covers **1370 m**, the skilled technique covers **1854 m (+35 %)** and stays ≈7500 cm/s for the first 800 m.
+
+### Jumps that clear the hills (Dec 9)
+
+Play-test feedback: jumps must clearly clear the hills and land on the slope going down; boost pads stay small. Physical ramps alone can't do it: the curved ramp eats 15–40 % of the speed, more the faster you arrive, so the landing point was unpredictable.
+
+| Piece | Where | What it does |
+|---|---|---|
+| `BP_LaunchRamp` | `Game/World` (see *World objects*) | Invisible trigger at a ramp's lip: exact take-off (`LaunchSpeed`, `LaunchAngleDeg` along the actor's yaw). The curved ramp stays as the part you see and ride. |
+| `tools/ue_mcp/plan_crest_jumps.py` | planner | For each hill of `course.HILLS`: searches ramp position (in the valley), aim, angle and speed so the flight stays ≥ 4 m above the terrain until the top and lands on the hill's **far descent**, < 8 m from the racing line, **with the stick held or released** (air control adds ≈ 440 cm/s² of horizontal speed). Prefers soft landings. Writes `art/heightmaps/jumps.json`. |
+| `build_course.py` | level | Per jump (`Course/Jumps/JumpN`): curved ramp, launch trigger, small boost pad (scale 1, 6000 cm/s) 15 m before the ramp on its axis, ring arc along the planned flight. Removed: old big jump, crest jumps, downhill ramps at 672 / 1470 / 2530 m. |
+
+Bugs found and fixed on the way (each one was hiding behind the previous one):
+1. **The air braked every launch.** `UpdateSpeedCap` only ran on the ground, so in the air `MaxWalkSpeed` stayed at the last ground speed and CharacterMovement braked the runner down to it while the stick was held (5685 → 3270 cm/s in 0.4 s). `EventTick` now runs it always (Sequence). This also fixes springs and boost pads used in the air.
+2. **Ramp supports stuck out.** `levelkit.ramp` put the support block's flat top 1 m under the *lip*; on a steep ramp the surface 3.5 m back is lower, so the block poked through and stopped the runner dead (5300 → 150 cm/s). Its top now follows the lowest surface point above it.
+3. **Boost pads were obstacles.** Their visual mesh blocked the runner (`QueryAndPhysics`) and they lay flat on slopes, one edge in the air. The `Visual` component is now `NoCollision` (only the trigger matters), and `build_course.py` pitches each pad to the ground.
+4. **The test autopilot teleported the runner** (`set_actor_transform` with a position read one poll earlier): that snapped it back 3–6 m every poll and lost it at 335 m. It now only turns it (`look_at`) and steers the velocity, aiming at each pad.
+
+**Measured** (`test_perfect_run.py`, skilled technique, autopilot): finishes in ≈ 66 s (was not finishing); the jumps take off at their planned speed and land **on their descent**, keeping 85–96 % of the speed in the air. Exception: jump 5, when its boost pad is hit (see `docs/PLAN.md`, known issues). Play-tested by hand: "it feels great … playing well feels rewarded".
+
+**Tooltip to add** on `BP_BoostPad`'s `Visual` component: "Look only: no collision, the Trigger does the work."
 
 ### Course dressing (task 14)
 

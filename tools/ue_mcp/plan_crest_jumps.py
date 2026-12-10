@@ -9,7 +9,8 @@ Hills are planned in course order; a ramp never starts on the previous jump's la
 Search per hill: ramp start s0 (in the valley / foot of the climb), aim point on the descent (sets the yaw),
 launch angle and launch speed. A jump is valid when:
   - the flight stays >= MIN_CLEARANCE_CM above the terrain until it passes the hill top,
-  - it lands between the hill top and the bottom of the descent,
+  - it lands between the hill top and the bottom of the descent, whether the stick is held in the air (air control
+    pushes the runner further) or released,
   - the landing point is < MAX_OFFLINE_M from the racing line.
 Among valid jumps the best is the softest landing (flight angle closest to the descent's slope), launched at a
 speed close to what a good player already has there, with a moderate apex.
@@ -32,7 +33,8 @@ X, Y, Z = (np.array([p[k] for p in PTS], dtype=float) for k in ("x", "y", "z"))
 LENGTH = S[-1]
 
 G = 1715.0                     # cm/s^2, game gravity (980 x GravityScale 1.75)
-LAUNCH_KEPT = 0.955            # measured with test_launch_ramp.py: the runner leaves at ~95.5 % of LaunchSpeed
+AIR_ACCEL_STICK = 440.0        # cm/s^2: horizontal speed gained in the air while the stick is held (air control),
+                               # measured in Play (test_perfect_run.py + debug_surface_log.py)
 RAMP_LENGTH_CM = 2000          # curved ramp before the trigger (visual + ridable part)
 MIN_CLEARANCE_CM = 400
 MAX_OFFLINE_M = 8.0
@@ -40,7 +42,7 @@ MAX_APEX_CM = 4000             # higher than that feels like a cannon (the big h
 SPEEDS = range(4500, 7501, 250)              # cm/s, up to TopSpeed
 ANGLES = range(8, 36, 1)                     # degrees
 PREFERRED_SPEED = 6000.0       # what the boost pad before each ramp guarantees
-LANDING_RUNOUT_M = 40         # ground after a landing before the next ramp may start (time to settle and aim)
+LANDING_RUNOUT_M = 60         # ground after a landing before the next ramp may start (time to settle and aim at the pad)
 CAPSULE_CM = 100               # runner centre above its feet: the flight "lands" when the feet touch the ground
 
 
@@ -81,17 +83,17 @@ def ramp_lip(s0, aim_s, angle):
     return (lx, ly, end_h), yaw, end_h - gz(RAMP_LENGTH_CM)
 
 
-def fly(lip, yaw, angle, speed, top_s):
-    """Straight-line flight over the terrain. Returns (landing x, y, flight min clearance before the top (cm),
-    apex above lip (cm), impact angle vs the ground (deg), flight time) or None if it hits the ground early."""
-    v = speed * LAUNCH_KEPT
-    vh, vz = v * math.cos(math.radians(angle)), v * math.sin(math.radians(angle))
+def fly(lip, yaw, angle, speed, top_s, air_accel):
+    """Straight-line flight over the terrain (air_accel: horizontal acceleration from the stick, cm/s^2).
+    Returns (landing x, y, flight min clearance before the top (cm), apex above lip (cm), impact angle vs the ground
+    (deg), flight time), or None if it never lands within 10 s."""
+    vh, vz = speed * math.cos(math.radians(angle)), speed * math.sin(math.radians(angle))
     lx, ly, lz = lip
     cz0 = lz + CAPSULE_CM
     t, min_clear, apex = 0.0, 1e9, 0.0
     while t < 10:
         t += 0.02
-        d = vh * t
+        d = vh * t + 0.5 * air_accel * t * t
         x, y = lx + math.cos(yaw) * d, ly + math.sin(yaw) * d
         z = cz0 + vz * t - 0.5 * G * t * t
         g = L.ground_z(x, y)
@@ -99,7 +101,7 @@ def fly(lip, yaw, angle, speed, top_s):
         if z - CAPSULE_CM <= g:
             # ground slope along the flight at the landing point, and the flight's own descent angle
             g_slope = math.degrees(math.atan2(L.ground_z(x + math.cos(yaw) * 100, y + math.sin(yaw) * 100) - g, 100))
-            f_slope = math.degrees(math.atan2(vz - G * t, vh))
+            f_slope = math.degrees(math.atan2(vz - G * t, vh + air_accel * t))
             return x, y, min_clear, apex, abs(f_slope - g_slope), t
         if d > 1500 and nearest(x, y)[0] < top_s + 10:
             min_clear = min(min_clear, z - CAPSULE_CM - g)
@@ -117,23 +119,32 @@ def plan_hill(c, earliest_s0):
                 if not 100 <= rise <= 600:
                     continue
                 for speed in SPEEDS:
-                    f = fly(lip, yaw, angle, speed, top)
-                    if f is None:
+                    short = fly(lip, yaw, angle, speed, top, 0.0)            # stick released: shortest flight
+                    if short is None:
                         continue
-                    x, y, clear, apex, impact, t = f
+                    x, y, clear, apex, _, _ = short
                     if clear < MIN_CLEARANCE_CM or apex > MAX_APEX_CM:
                         continue
-                    s_land, off = nearest(x, y)
-                    if s_land >= bottom - 10:
+                    s_short, off_short = nearest(x, y)
+                    if s_short >= bottom - 10:
                         break                                    # faster only flies further: skip the rest
-                    if not (top + 10 < s_land < bottom - 10) or off > MAX_OFFLINE_M:
+                    if not top + 10 < s_short or off_short > MAX_OFFLINE_M:
                         continue
-                    score = impact + abs(speed - PREFERRED_SPEED) / 250 + apex / 500 + off / 2
+                    held = fly(lip, yaw, angle, speed, top, AIR_ACCEL_STICK)  # stick held: longest flight
+                    if held is None:
+                        continue
+                    x, y, _, _, impact, t = held
+                    s_land, off = nearest(x, y)
+                    if s_land >= bottom - 10 or off > MAX_OFFLINE_M:
+                        continue
+                    # a hard landing costs speed (only LandingSpeedRetention is kept): softness counts double
+                    score = 2 * impact + abs(speed - PREFERRED_SPEED) / 250 + apex / 500 + off / 2
                     if best is None or score < best[0]:
                         best = (score, dict(hill_top_s=round(top), descent_bottom_s=round(bottom), s0=round(float(s0)),
                                             aim_s=round(float(aim_s)), ramp_length=RAMP_LENGTH_CM, rise=round(rise),
                                             launch_deg=angle, speed=speed, yaw_deg=round(math.degrees(yaw), 2),
-                                            lip=[round(v) for v in lip], land_s=round(s_land), land_offline_m=round(off, 1),
+                                            lip=[round(v) for v in lip], land_s=round(s_land), land_s_stick_released=round(s_short),
+                                            land_offline_m=round(max(off, off_short), 1),
                                             min_clearance_m=round(float(clear) / 100, 1), apex_m=round(float(apex) / 100, 1),
                                             impact_deg=round(impact, 1), flight_s=round(t, 2)))
     return best[1] if best else None
@@ -149,7 +160,7 @@ if __name__ == "__main__":
         jumps.append(j)
         earliest = j["land_s"] + LANDING_RUNOUT_M
         print(f"hill top {j['hill_top_s']:5d} m (descent to {j['descent_bottom_s']:5d}): ramp at {j['s0']:5d} m, rise {j['rise'] / 100:.1f} m, "
-              f"{j['launch_deg']:2d} deg at {j['speed']} cm/s -> lands {j['land_s']:5d} m, {j['land_offline_m']:.1f} m off the line, "
+              f"{j['launch_deg']:2d} deg at {j['speed']} cm/s -> lands {j['land_s_stick_released']:5d}-{j['land_s']:5d} m, {j['land_offline_m']:.1f} m off the line, "
               f"clearance {j['min_clearance_m']:.1f} m, apex {j['apex_m']:.1f} m, impact {j['impact_deg']:.1f} deg, {j['flight_s']:.1f} s")
     json.dump({"jumps": jumps}, open(OUT, "w"), indent=1)
     print("written", os.path.relpath(OUT, HERE))

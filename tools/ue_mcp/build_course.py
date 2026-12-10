@@ -1,4 +1,4 @@
-﻿"""Task 14: dress the flow course of L_OpenWorld (outliner folder Course/<Part>).
+"""Task 14: dress the flow course of L_OpenWorld (outliner folder Course/<Part>).
 
 Everything is placed from the course data (art/heightmaps/course.json, made by tools/terrain/make_course_heightmap.py),
 so changing the course and re-running both scripts keeps objects on the racing line.
@@ -7,6 +7,7 @@ Not idempotent: run clear_old_dressing.py first (it removes everything labelled 
 import json, math, os, sys
 import ue
 import levelkit as L
+import plan_crest_jumps as PLAN          # flight model shared with the planner (ring arcs follow the planned flight)
 from ue import must
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "terrain"))
@@ -43,10 +44,20 @@ def ring(label, folder, x, y, z):
 # The three big crests are the landmark climbs (the tallest hills of course.HILLS): each gets a tower.
 BIG_CRESTS = [c * LENGTH for c, w, h in C.HILLS if h >= 26]
 
+def place_pad(label, folder, x, y, yaw_deg):
+    """Boost pad lying ON the slope: pitched like the ground along its axis, resting on the higher of its two sides
+    (2 cm above), so it never sticks out of the ground or floats in front of the runner."""
+    h = math.radians(yaw_deg)
+    fx, fy = math.cos(h) * 100, math.sin(h) * 100                     # 1 m forward / back (pad is 2 m long)
+    pitch = math.degrees(math.atan2(L.ground_z(x + fx, y + fy) - L.ground_z(x - fx, y - fy), 200))
+    z = max(L.ground_z(x - fy * 0.75, y + fx * 0.75), L.ground_z(x + fy * 0.75, y - fx * 0.75)) + 2
+    count["boost"] += 1
+    return L.place(BOOST, label, folder, (x, y, z), (pitch, yaw_deg, 0), PAD_SCALE, material=None)
+
+
 # ---------------- start: boost pad into the drop-in, start gate
 x, y, z, hd = at(8)
-L.place(BOOST, "Course_Start_Boost", "Course/Start", (x, y, L.ground_z(x, y) + 5), (0, hd, 0), PAD_SCALE, material=None)
-count["boost"] += 1
+place_pad("Course_Start_Boost", "Course/Start", x, y, hd)
 x, y, z, hd = at(22)
 L.arch("Course_StartGate", "Course/Start", x, y, hd, span=4400, height=1800, thickness=500)
 count["landmarks"] += 1
@@ -75,14 +86,8 @@ for n, sc in enumerate(BIG_CRESTS, 1):
 JUMPS = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "jumps.json")))["jumps"]
 LAUNCH, JUMP_BOOST_SPEED, PAD_BEFORE_RAMP_CM = "/Game/Game/World/BP_LaunchRamp", 6000.0, 1500
 TRIGGER_BACK_CM, TRIGGER_DOWN_CM = 100, 100     # trigger box starts 1 m below the lip and ends at it
-LAUNCH_KEPT = 0.955                              # same as plan_crest_jumps.py: speed actually kept at take-off
 
 
-def pad_z(x, y, yaw_deg):
-    """Highest ground under the pad's corners + 2 cm: a pad on a slope never sinks into the ground."""
-    h = math.radians(yaw_deg)
-    return max(L.ground_z(x + math.cos(h) * dx - math.sin(h) * dy, y + math.sin(h) * dx + math.cos(h) * dy)
-               for dx in (-100, 100) for dy in (-75, 75)) + 2
 
 
 jump_spans = []                                  # (ramp start, landing) in course metres: no racing-line rings there
@@ -97,17 +102,16 @@ for n, j in enumerate(JUMPS, 1):
     must(ue.call("Obj", "set_properties", {"instance": trig, "values": json.dumps(
         {"LaunchSpeed": float(j["speed"]), "LaunchAngleDeg": float(j["launch_deg"])})}), f"jump {n} launch", show=0)
     px, py = x0 - math.cos(h) * PAD_BEFORE_RAMP_CM, y0 - math.sin(h) * PAD_BEFORE_RAMP_CM
-    pad = L.place(BOOST, f"Course_Jump{n}_Boost", folder, (px, py, pad_z(px, py, yaw)), (0, yaw, 0), PAD_SCALE, material=None)
+    pad = place_pad(f"Course_Jump{n}_Boost", folder, px, py, yaw)
     must(ue.call("Obj", "set_properties", {"instance": pad, "values": json.dumps({"BoostSpeed": JUMP_BOOST_SPEED})}), f"jump {n} pad", show=0)
-    count["boost"] += 1
     count["jumps"] = count.get("jumps", 0) + 1
-    # ring arc along the planned flight
-    v = j["speed"] * LAUNCH_KEPT
-    vh, vz = v * math.cos(math.radians(j["launch_deg"])), v * math.sin(math.radians(j["launch_deg"]))
+    # ring arc along the planned flight (stick held, same model as the planner)
+    vh, vz = j["speed"] * math.cos(math.radians(j["launch_deg"])), j["speed"] * math.sin(math.radians(j["launch_deg"]))
     for k in range(int(j["flight_s"] / 0.35)):
         t = 0.35 * (k + 1)
-        ring(f"Course_Jump{n}_Ring_{k}", folder, lx + math.cos(h) * vh * t, ly + math.sin(h) * vh * t,
-             lz + 100 + vz * t - 0.5 * 1715.0 * t * t)
+        d = vh * t + 0.5 * PLAN.AIR_ACCEL_STICK * t * t
+        ring(f"Course_Jump{n}_Ring_{k}", folder, lx + math.cos(h) * d, ly + math.sin(h) * d,
+             lz + PLAN.CAPSULE_CM + vz * t - 0.5 * PLAN.G * t * t)
     jump_spans.append((j["s0"] - PAD_BEFORE_RAMP_CM / 100 - 5, j["land_s"]))
 
 # ---------------- racing line: a ring every 25 m (not on the jumps: the flight has its own ring arc)
@@ -120,8 +124,7 @@ while s < LENGTH - 40:
 
 # ---------------- relaunch after the biggest climb (the slowest spot when running, see simulate_course.py)
 x, y, z, hd = at(0.79 * LENGTH)
-L.place(BOOST, "Course_Relaunch_Boost", "Course/Boosts", (x, y, L.ground_z(x, y) + 5), (0, hd, 0), PAD_SCALE, material=None)
-count["boost"] += 1
+place_pad("Course_Relaunch_Boost", "Course/Boosts", x, y, hd)
 
 # ---------------- finish: gate and a ring circle in the bowl
 x, y, z, hd = at(LENGTH - 60)
