@@ -191,12 +191,13 @@ All in `Game/World`. Each one is a trigger volume whose *BeginOverlap* calls a s
 |---|---|---|---|
 | `BP_Spring` | engine `Character` | Launches the character along the spring's **up** axis (rotate the spring to aim it). | `LaunchSpeed` (cm/s, 2500): "Speed given to the character, along the spring's up axis." |
 | `BP_BoostPad` | engine `Character` | Sets the character's horizontal speed along the pad's **forward** axis, keeps vertical speed. | `BoostSpeed` (cm/s, 3500): "Horizontal speed given along the pad's forward axis." |
+| `BP_LaunchRamp` | engine `Character` | Invisible trigger at the lip of a jump ramp: sets the character's velocity to exactly `LaunchSpeed` along the actor's **forward** axis tilted up by `LaunchAngleDeg` (the arrow shows the aim). Fixed launch, so a planned jump always lands in the same place, whatever speed the curved ramp ate. | `LaunchSpeed` (cm/s, 5500): "Exact speed given at take-off, whatever the arrival speed." `LaunchAngleDeg` (degrees, 20): "Take-off angle above the horizontal, along the actor's forward axis." |
 | `BP_Ring` | `AC_RingCollector` capability | Spins (RotatingMovement); gives `RingValue` rings to any actor carrying an `AC_RingCollector`, then disappears. | `RingValue` (int, 1): "How many rings this pickup is worth." |
 | `AC_RingCollector` | — | Capability component on the runner: `RingCount`, `AddRings(Amount)`, dispatcher `OnRingCountChanged(NewRingCount)` for a future HUD. | — |
 
 Why per-instance variables here and Data Assets elsewhere: a spring's strength is a **level-design** choice that differs for each placed spring, whereas movement tuning is shared by every runner.
 
-**Comment boxes to add**: in each `HandleOverlap`: "Only reacts to engine Characters (spring / boost pad) or to actors with an AC_RingCollector (ring): no dependency on our runner class." In `AC_RingCollector.AddRings`: "Count, then announce the new total (UI listens, the collector doesn't know the UI)."
+**Comment boxes to add**: in each `HandleOverlap`: "Only reacts to engine Characters (spring / boost pad) or to actors with an AC_RingCollector (ring): no dependency on our runner class." In `BP_LaunchRamp.HandleOverlap`, around *Make Rotator / Get Forward Vector*: "Aim = the actor's yaw, tilted up by LaunchAngleDeg (pitch). Both overrides on: the launch replaces the velocity, so the landing is predictable." In `AC_RingCollector.AddRings`: "Count, then announce the new total (UI listens, the collector doesn't know the UI)."
 
 ### Test track (`L_Sandbox`, outliner folder `Track`, along +X at Y = -8000)
 Boost pad (X = 0) → 8 rings (X = 1500 to 3250) → spring with 5 rings above it (X = 5000) → quarter-pipe (radius 8 m, from X = 9000).

@@ -25,6 +25,7 @@ Run everything from this folder: `python <script>.py`.
 | `test_loop_log.py [speed]` | Same, frame by frame. Needs `debug_surface_log.py on` first (and `off` afterwards). |
 | `test_spinball.py` | Spin ball activation / auto-end. Needs `debug_spinball_hook.py on` first (and `off` afterwards). |
 | `test_speed_camera.py` | Boom length / FOV at rest and at high speed. |
+| `test_launch_ramp.py [speed] [angle] [yaw]` | `L_OpenWorld`: temporary `BP_LaunchRamp` near the start, runner teleported into it in Play; prints the launch speed, climb angle and aim (then deletes the trigger). |
 | `test_track.py` | (L_Sandbox) Boost pad, rings, spring and quarter-pipe on the test track. |
 | `test_openworld_spawn.py` | `L_OpenWorld`: the runner spawns on the ground with no component warnings. |
 | `test_course_start.py [seconds]` | `L_OpenWorld`: run from the summit with the stick held and an autopilot that steers along the course; logs distance, offset from the racing line, speed and rings. Needs `debug_hold_forward.py on` first (and `off` afterwards). |
@@ -42,6 +43,7 @@ Run everything from this folder: `python <script>.py`.
 |---|---|
 | `levelkit.py` | Terrain height read from the heightmap (`ground_z`, from `H_Course.png`) + parametric pieces: `ramp` (curved kicker), `quarter_pipe`, `half_pipe`, `pillar`, `arch`, `platform`, `box`. |
 | `build_course.py` | Dresses the course from `art/heightmaps/course.json`: start boost and gate, a ring every 25 m on the racing line, a curved kicker + ring arc + landmark tower on each big climb, a relaunch boost, finish gate and ring circle, player start on the summit. |
+| `build_launch_ramp.py` | Creates `BP_LaunchRamp` (trigger + aim arrow + `LaunchSpeed` / `LaunchAngleDeg`, `HandleOverlap` graph). |
 | `clear_old_dressing.py` | Deletes everything built by the level scripts (labels `Course_*` and older prefixes, rings, springs, boost pads). Run it before `build_course.py` to rebuild. |
 | `delete_landscape.py` | Deletes the landscape and its World Partition pieces (before re-creating it from a heightmap). |
 
