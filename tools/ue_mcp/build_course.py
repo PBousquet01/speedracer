@@ -114,6 +114,60 @@ for n, j in enumerate(JUMPS, 1):
              lz + PLAN.CAPSULE_CM + vz * t - 0.5 * PLAN.G * t * t)
     jump_spans.append((j["s0"] - PAD_BEFORE_RAMP_CM / 100 - 5, j["land_s"]))
 
+# ---------------- high routes: planned by plan_high_routes.py (art/heightmaps/high_routes.json). Each route is a
+# straight line beside the course: spring 1 on the valley floor (left of a jump's boost pad) -> landing slab with
+# spring 2 -> sky bridge of floating slabs, gently descending -> BP_LaunchRamp trigger at its end, which sets the
+# take-off exactly so the drop lands on the far descent of the second hill. Rings trace the flights and the bridge.
+ROUTES = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "high_routes.json")))["routes"]
+SPRING, SPRING_SCALE = "/Game/Game/World/BP_Spring", (2.0, 2.0, 2.0)   # 2.4 m trigger: aiming is still the skill
+SLAB_WIDTH_CM, SLAB_THICK_CM = 1000, 100
+BRIDGE_SLAB_CM, BRIDGE_GAP_CM = 2500, 150      # floating slabs with small gaps (you run across them at speed)
+RING_EVERY_PTS, BRIDGE_RING_CM = 15, 2500
+BRIDGE_PAD_AFTER_LANDING_CM, BRIDGE_BOOST_SPEED = 1000, 7500.0   # the gentle bridge barely accelerates: a pad does      # a ring every 15 planned flight points (0.3 s), every 25 m on the bridge
+
+
+def place_spring(label, folder, x, y, z, yaw, angle_deg, speed):
+    """BP_Spring launching along its up axis: tilted forward so that axis points angle_deg above the horizontal."""
+    sp = L.place(SPRING, label, folder, (x, y, z), (-(90 - angle_deg), yaw, 0), SPRING_SCALE, material=None)
+    must(ue.call("Obj", "set_properties", {"instance": sp, "values": json.dumps({"LaunchSpeed": float(speed)})}), label, show=0)
+
+
+for r in ROUTES:
+    folder, name, yaw = f"Course/HighRoutes/Route{r['name']}", f"Course_HighRoute{r['name']}", r["yaw_deg"]
+    ox, oy, oz = r["origin"]
+    h = math.radians(yaw)
+    pos = lambda d: (ox + math.cos(h) * d, oy + math.sin(h) * d)
+    place_spring(name + "_Spring1", folder, ox, oy, oz + 2, yaw, r["spring1"]["angle"], r["spring1"]["speed"])
+    sl = r["slab"]
+    L.box(name + "_Slab", folder, (*pos((sl["d0"] + sl["d1"]) / 2), sl["z"] - SLAB_THICK_CM / 2),
+          (sl["d1"] - sl["d0"], SLAB_WIDTH_CM, SLAB_THICK_CM), 0, yaw)
+    place_spring(name + "_Spring2", folder, *pos(r["spring2"]["d"]), sl["z"] + 2, yaw, r["spring2"]["angle"], r["spring2"]["speed"])
+    b = r["bridge"]
+    slope = math.radians(b["slope_deg"])
+    d, k = b["d0"], 0
+    while d < b["d1"]:                                   # the bridge's slabs; each one's top follows the planned line
+        length = min(BRIDGE_SLAB_CM, b["d1"] - d)
+        mid = d + length / 2
+        top = b["z0"] - (mid - b["d0"]) * math.tan(slope) - 5          # 5 cm under the line: no step at the joins
+        L.box(f"{name}_Bridge_{k}", folder, (*pos(mid), top - SLAB_THICK_CM / 2 / math.cos(slope)),
+              (length / math.cos(slope), SLAB_WIDTH_CM, SLAB_THICK_CM), -b["slope_deg"], yaw)
+        d, k = d + length + BRIDGE_GAP_CM, k + 1
+    for dr in range(b["d0"] + BRIDGE_RING_CM, b["d1"] - 500, BRIDGE_RING_CM):
+        ring(f"{name}_BridgeRing_{dr // 100}", folder, *pos(dr), b["z0"] - (dr - b["d0"]) * math.tan(slope) + 120)
+    pad_d = r["spring2"]["land"][1] + BRIDGE_PAD_AFTER_LANDING_CM       # small pad just after spring 2's landings
+    pad = L.place(BOOST, name + "_BridgeBoost", folder, (*pos(pad_d), b["z0"] - (pad_d - b["d0"]) * math.tan(slope) + 2),
+                  (-b["slope_deg"], yaw, 0), PAD_SCALE, material=None)
+    count["boost"] += 1
+    must(ue.call("Obj", "set_properties", {"instance": pad, "values": json.dumps({"BoostSpeed": BRIDGE_BOOST_SPEED})}), name + " pad", show=0)
+    lx, ly = pos(b["d1"] - TRIGGER_BACK_CM)              # same trigger placement as the hill jumps
+    trig = L.place(LAUNCH, name + "_Drop", folder, (lx, ly, b["z1"] - TRIGGER_DOWN_CM), (0, yaw, 0), material=None)
+    must(ue.call("Obj", "set_properties", {"instance": trig, "values": json.dumps(
+        {"LaunchSpeed": float(r["drop"]["speed"]), "LaunchAngleDeg": float(r["drop"]["angle"])})}), name + " drop", show=0)
+    for n, arc in enumerate(r["arcs"]):
+        for i in range(RING_EVERY_PTS // 2, len(arc), RING_EVERY_PTS):
+            ring(f"{name}_ArcRing_{n}_{i}", folder, *pos(arc[i][0]), arc[i][1])
+    count["high_routes"] = count.get("high_routes", 0) + 1
+
 # ---------------- racing line: a ring every 25 m (not on the jumps: the flight has its own ring arc)
 s = 45.0
 while s < LENGTH - 40:

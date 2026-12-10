@@ -347,6 +347,25 @@ Bugs found and fixed on the way (each one was hiding behind the previous one):
 
 **Tooltip to add** on `BP_BoostPad`'s `Visual` component: "Look only: no collision, the Trigger does the work."
 
+### High routes (WOW effect 1, Dec 10)
+
+Play-test feedback: "lacks WOW effects, the path is extremely simple". A **high route** is an optional shortcut above the course, built only from existing pieces (no new Blueprint):
+
+| Piece | What it does |
+|---|---|
+| Spring 1 (`BP_Spring`, scale 2) | On the valley floor, 14 m **left** of a jump's boost pad: centre = ground jump, left = high route. Tilted forward so its up axis points along the route (`LaunchSpeed` along the up axis, both overrides on = exact launch). |
+| Landing slab + spring 2 | Floating slab ≈ 15 m up; you land on it and run into spring 2 at its far end (the speed lost on landing doesn't matter: the spring sets the speed). |
+| Sky bridge | Floating slabs (10 m wide, 1.5 m gaps, 2° down), 10–22 m above the ground, beside the course over the inside of its curve. A small boost pad (7500 cm/s) just after spring 2's landing zone. |
+| Drop (`BP_LaunchRamp`) | Invisible trigger at the bridge's end: exact take-off, so the landing on the far descent of the second hill doesn't depend on the speed you kept on the bridge. |
+
+Routes: **A** 275 m → hill 2's descent (≈ 670 m), **B** 2140 m → hill 8's descent (≈ 2550–2580 m). Each skips two hill jumps; the ground path and `jumps.json` are unchanged.
+
+`tools/ue_mcp/plan_high_routes.py` plans each route as one straight line (seen from above), with the flight model of `plan_crest_jumps.py`: every landing must work with the stick held (air control) or released; a flight that meets the side of a slab or the terrain is rejected; the bridge stays ≥ 10 m above the ground and away from every hill jump's flight. Among valid plans: softest landings and shortest flights (a high route must be fast). Writes `art/heightmaps/high_routes.json`; `build_course.py` builds it in `Course/HighRoutes/RouteX`.
+
+**Class change**: `BP_Spring`'s `Visual` component is now `NoCollision` (like `BP_BoostPad`): a spring is never a bump, only its trigger matters. Tooltip to add on it: "Look only: no collision, the Trigger does the work."
+
+**Tested**: by hand, "feels great". The autopilot (`test_perfect_run.py`) rides route B's springs exactly as planned (take-off 6743 cm/s, lands on the slab) but can't yet complete a route, so the time saved isn't measured (ground path: 9.7 s for 275 → 850 m, 10.6 s for 2140 → 2710 m).
+
 ### Course dressing (task 14)
 
 The old zones and gameplay objects (tasks 10–11) were deleted (283 actors) and replaced by `tools/ue_mcp/build_course.py`, which places everything from `course.json` (outliner folder `Course/<Part>`):

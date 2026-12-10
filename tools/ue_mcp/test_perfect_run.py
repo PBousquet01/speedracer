@@ -7,22 +7,29 @@
   friction), so the autopilot steers the VELOCITY: it faces past the target by STEER_GAIN x the heading error.
   It only turns the runner (look_at): moving it would snap it back to where it was one poll ago (that is what lost
   the runner at 335 m in an earlier version: snapped back into a ramp, it fell through the world).
+- High routes (art/heightmaps/high_routes.json): the autopilot takes them, as a skilled player would. It aims at
+  spring 1 instead of the jump's boost pad, then holds the route's axis until the drop has landed. With --ground it
+  ignores them and rides the ground path, so the two runs can be compared (time from each route's spring 1 to the
+  bottom of the descent it lands on).
 - Report: finish time, speed every 100 m, boost pads hit or missed, every jump (take-off, flight, landing point vs
   the hill's descent from jumps.json, speed kept on landing), every sudden speed
   loss (> 12 % in under 0.6 s) with its location, rings collected, worst distance from the racing line.
 The hook and the editor's background-CPU setting are always restored, even if the run fails.
 
-Run from tools/ue_mcp:  python test_perfect_run.py [timeout_seconds]   (editor open on L_OpenWorld)
+Run from tools/ue_mcp:  python test_perfect_run.py [timeout_seconds] [--ground]   (editor open on L_OpenWorld)
 """
 import json, math, os, subprocess, sys, time
 import ue
 from ue import must, ref
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TIMEOUT = float(sys.argv[1]) if len(sys.argv) > 1 else 120
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+TIMEOUT = float(ARGS[0]) if ARGS else 120
+GROUND_ONLY = "--ground" in sys.argv
 DATA = json.load(open(os.path.join(HERE, "..", "..", "art", "heightmaps", "course.json")))
 PTS, LENGTH = DATA["points"], DATA["length_m"]
 JUMPS = json.load(open(os.path.join(HERE, "..", "..", "art", "heightmaps", "jumps.json")))["jumps"]
+ROUTES = json.load(open(os.path.join(HERE, "..", "..", "art", "heightmaps", "high_routes.json")))["routes"]
 PAD_APPROACH_M = 120         # start following a pad's axis this far before it
 AXIS_LOOKAHEAD_S = 0.6       # after a jump pad: target this far ahead (seconds of travel, at least 25 m) on its axis
 STEER_GAIN, STEER_MAX_DEG = 2.0, 60.0
@@ -71,12 +78,25 @@ def find_pads():
         if "UEDPIE" in a["refPath"]:
             continue
         label = json.loads(ue.call("Actor", "get_label", {"actor": a})[0])["returnValue"]
+        if "HighRoute" in label:
+            continue                     # on a high route's bridge: the route's axis already runs over it
         tr = json.loads(ue.call("Actor", "get_actor_transform", {"actor": a})[0])["returnValue"]
         x, y = tr["location"]["x"], tr["location"]["y"]
         n = int(label.split("_")[1][4:]) if label.startswith("Course_Jump") else None
         pads.append(dict(label=label, x=x, y=y, yaw=tr["rotation"]["yaw"], s=along(x, y)[0],
                          hold_until=JUMPS[n - 1]["land_s"] if n else None))
+    if not GROUND_ONLY:
+        for r in ROUTES:       # spring 1 is the target instead of the boost pads of the jumps the route flies over
+            end = r["drop"]["land_s"][1]
+            pads = [p for p in pads if not r["entry_s"] - 5 <= p["s"] <= end]
+            pads.append(dict(label=f"HighRoute{r['name']}_Spring1", x=r["origin"][0], y=r["origin"][1], yaw=r["yaw_deg"],
+                             s=float(r["entry_s"]), hold_until=end))
     return sorted(pads, key=lambda p: p["s"])
+
+
+def time_at(samples, s):
+    """Run time (s) when the runner first reached course distance s, or None."""
+    return next((x[0] for x in samples if x[1] >= s), None)
 
 
 def steer_target(s, x, y, speed, pads):
@@ -187,13 +207,23 @@ def report(samples, rings, pads):
                 after = samples[j + 1][2]
                 land = samples[j + 1][1]
                 hill = next((J for J in JUMPS if J["s0"] - 10 <= samples[i][1] <= J["hill_top_s"]), None)
-                where = "" if hill is None else (" ON the descent" if hill["hill_top_s"] < land < hill["descent_bottom_s"]
+                route = None if GROUND_ONLY else next((r for r in ROUTES if r["entry_s"] - 5 <= samples[i][1] <= r["drop"]["land_s"][1]), None)
+                where = f" (high route {route['name']})" if route else "" if hill is None else (" ON the descent" if hill["hill_top_s"] < land < hill["descent_bottom_s"]
                                                  else f" NOT on the descent ({hill['hill_top_s']}-{hill['descent_bottom_s']} m)")
                 print(f"   at {samples[i][1]:5.0f} m: take-off {before:5.0f}, flight {dist:4.0f} m, lands {land:5.0f} m{where}, "
                       f"landing {after:5.0f} cm/s ({100 * after / max(peak, 1):3.0f} % of the speed in the air)")
             i = j + 1
         else:
             i += 1
+    print(f"\nhigh routes ({'IGNORED: ground path' if GROUND_ONLY else 'taken'}), time from spring 1 to the bottom of the descent:")
+    for r in ROUTES:
+        a, b = time_at(samples, r["entry_s"]), time_at(samples, r["descent_bottom_s"])
+        if a is None or b is None:
+            continue
+        flown = [x for x in samples if a <= x[0] <= b]
+        print(f"   route {r['name']} ({r['entry_s']} -> {r['descent_bottom_s']} m): {b - a:5.2f} s, highest point "
+              f"{max(x[5] for x in flown) / 100:.0f} m (bridge {r['bridge']['z0'] / 100:.0f} -> {r['bridge']['z1'] / 100:.0f} m), "
+              f"speed at the bottom {flown[-1][2]:.0f} cm/s")
     print("\nsudden speed losses (> 12 % in under 0.6 s, on the ground):")
     found = 0
     for a in range(len(samples)):
