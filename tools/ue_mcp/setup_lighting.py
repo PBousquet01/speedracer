@@ -18,7 +18,7 @@ POST = {                                            # stylized grade: a bit more
     "bOverride_BloomIntensity": True, "BloomIntensity": 0.55,
     "bOverride_VignetteIntensity": True, "VignetteIntensity": 0.25,
     "bOverride_WhiteTemp": True, "WhiteTemp": 6100.0,
-    "bOverride_ColorSaturation": True, "ColorSaturation": {"x": 1.12, "y": 1.12, "z": 1.12, "w": 1.0},
+    "bOverride_ColorSaturation": True, "ColorSaturation": {"x": 1.05, "y": 1.05, "z": 1.05, "w": 1.0},
     "bOverride_ColorContrast": True, "ColorContrast": {"x": 1.06, "y": 1.06, "z": 1.06, "w": 1.0},
     "bOverride_AutoExposureSpeedUp": True, "AutoExposureSpeedUp": 1.5,       # slower adaptation: no flicker at speed
     "bOverride_AutoExposureSpeedDown": True, "AutoExposureSpeedDown": 1.0,
