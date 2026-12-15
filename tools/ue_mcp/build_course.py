@@ -75,7 +75,7 @@ for k in range(8):
 for n, sc in enumerate(BIG_CRESTS, 1):
     px, py, pz, phd = at(sc)
     tx, ty = side(px, py, phd, 48)
-    L.pillar(f"Course_Tower_{n}", "Course/Landmarks", tx, ty, 3500, 900)
+    L.tower(f"Course_Tower_{n}", "Course/Landmarks", tx, ty, 3500, 900)
     count["landmarks"] += 1
 
 # ---------------- hill jumps: one per hill, planned by plan_crest_jumps.py (art/heightmaps/jumps.json).

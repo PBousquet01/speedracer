@@ -2,6 +2,7 @@
 
 Writes art/textures/*.png, imported by tools/ue_mcp/build_materials.py into /Game/Game/Art/Textures:
   T_Grass_D, T_Rock_D, T_Dirt_D   tileable 1024 x 1024 colour maps (the landscape tiles them in world space)
+  T_Stone_D                       tileable light-grey cut-stone slabs, tinted by M_CourseSurface (course pieces)
   T_CourseMask                    one pixel = 2 m over the whole map. R = racing-line dirt strip (1 on the line,
                                   0 beyond FLOOR edge), G = large-scale variation noise (breaks up repeating tiles)
 Deterministic (fixed seeds): re-running gives the same images. Change a colour below, re-run, re-import.
@@ -73,6 +74,22 @@ def dirt():
     return col
 
 
+def stone():
+    """4 x 4 slabs per tile, each a slightly different shade, thin dark joints, fine grain. Near-white on purpose:
+    M_CourseSurface multiplies it by the piece's colour."""
+    rng = np.random.default_rng(6)
+    cell = SIZE // 4
+    shade = rng.uniform(0.86, 1.0, (4, 4))
+    i = np.arange(SIZE)
+    base = shade[(i // cell)[:, None], (i // cell)[None, :]]
+    joint = ((i % cell < 6) | (i % cell > cell - 6))
+    joints = joint[:, None] | joint[None, :]
+    grain = tile_noise(rng, SIZE, 14, octaves=3)
+    v = base * (0.9 + 0.12 * grain)
+    v[joints] *= 0.75
+    return np.dstack([v, v, v * 0.97])
+
+
 def course_mask():
     pts = json.load(open(os.path.join(ROOT, "art", "heightmaps", "course.json")))["points"]
     # world (cm) of each mask pixel centre
@@ -98,4 +115,5 @@ if __name__ == "__main__":
     save("T_Grass_D", grass())
     save("T_Rock_D", rock())
     save("T_Dirt_D", dirt())
+    save("T_Stone_D", stone())
     save("T_CourseMask", course_mask())

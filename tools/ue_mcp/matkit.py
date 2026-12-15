@@ -16,7 +16,7 @@ MIT = "editor_toolset.toolsets.material_instance.MaterialInstanceTools"
 # default input pin names, in order, of the expression classes we use
 PINS = {"Multiply": ("A", "B"), "Add": ("A", "B"), "Subtract": ("A", "B"), "Divide": ("A", "B"),
         "LinearInterpolate": ("A", "B", "Alpha"), "Saturate": ("None",), "ComponentMask": ("None",),
-        "OneMinus": ("None",), "AppendVector": ("A", "B"), "Power": ("Base", "Exp")}
+        "OneMinus": ("None",), "Frac": ("None",), "Abs": ("None",), "Round": ("None",), "AppendVector": ("A", "B"), "Power": ("Base", "Exp")}
 
 
 def asset_exists(path):
