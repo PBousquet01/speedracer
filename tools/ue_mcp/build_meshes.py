@@ -78,7 +78,7 @@ def import_mesh(name):
 def assign(mesh, slots):
     real = must(ue.call(SMT, "get_material_slots", {"mesh": mesh}), "slots", show=0)
     for slot in real:
-        mat = slots.get(slot)
+        mat = slots.get(slot.removesuffix("Mat"))        # the OBJ importer names slots "<usemtl>Mat"
         if mat is None:
             print("  no material for slot", slot, "of", mesh["refPath"]); continue
         must(ue.call(SMT, "set_material", {"mesh": mesh, "slot_name": slot,
@@ -87,6 +87,13 @@ def assign(mesh, slots):
 
 
 if __name__ == "__main__":
+    import sys
+    only = sys.argv[1:]                      # e.g. `python build_meshes.py SM_Rock_A SM_Pine`: re-import just those
+    if only:
+        for name in only:
+            assign(import_mesh(name), MESHES[name])
+            print("imported", name)
+        sys.exit(0)
     prop = build_prop_material()
     build_boost_arrows()
     for name, (s, v) in PROP_INSTANCES.items():

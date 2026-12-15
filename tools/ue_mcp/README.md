@@ -50,6 +50,20 @@ Run everything from this folder: `python <script>.py`.
 | `clear_old_dressing.py` | Deletes everything built by the level scripts (labels `Course_*` and older prefixes, rings, springs, boost pads). Run it before `build_course.py` to rebuild. |
 | `delete_landscape.py` | Deletes the landscape and its World Partition pieces (before re-creating it from a heightmap). |
 
+## Art pass (L_OpenWorld look)
+Run in this order (from the repo root for `tools/art`, from this folder for the rest). Details: `docs/ARCHITECTURE.md`, "Art pass".
+| File | What it is |
+|---|---|
+| `../art/make_art_textures.py` | Draws the textures (`art/textures/*.png`): grass, rock, dirt, stone, racing-line mask. |
+| `../art/make_art_meshes.py` | Writes the meshes (`art/meshes/*.obj`): ring, spring, boost pad, rocks, trees. |
+| `matkit.py` | Helpers to write a material graph from a script (`Graph`, `instance`, `import_texture`). |
+| `build_materials.py` | Imports the textures, builds `M_Landscape`, `M_CourseSurface` and the `MI_Course_*` instances. |
+| `build_meshes.py` | Imports the meshes, builds `M_Prop` (+ instances) and `M_BoostPadArrows`, assigns materials to slots. |
+| `apply_art.py` | Landscape material + new `Visual` mesh of `BP_Ring` / `BP_Spring` / `BP_BoostPad` (+ ring `Spin`). Then rebuild the course so placed actors pick it up. |
+| `levelkit.py` materials | `MAT_STRUCT` (stone), `MAT_MARK` (teal trim), `MAT_RAMP` (chevrons), `MAT_BEACON` (glow); `tower()` = pillar + beacon. |
+| `dress_scenery.py` | Trees and rocks away from the racing line, jumps and high routes (idempotent, batched in the editor). |
+| `setup_lighting.py` | Sun, sky light, fog and the `Art_PostProcess` volume (idempotent). |
+
 ## Editor setting needed for tests
 `editor_allow_background_play.py` turns off *Use Less CPU when in Background*. Without it, PIE runs at ~3 FPS while the editor isn't focused and the physics tests are meaningless. Turn it back on in *Editor Preferences → General → Performance* when you're done.
 
