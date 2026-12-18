@@ -1,8 +1,9 @@
-"""Task A1 check (L_OpenWorld): countdown -> race -> finish line -> results.
+"""Tasks A1–A2 check (L_OpenWorld): countdown -> race -> finish line -> results.
 
 Starts Play and checks, without touching the keyboard:
   1. during the countdown the runner is frozen (lifted 2 m, it stays in the air) and CountdownRemaining counts down;
   2. after GO the race is running and the runner moves again (lifted 2 m, it falls);
+  A2: the HUD timer runs, the speed is shown, and picking up a ring (runner put on the nearest one) updates the counter;
   3. teleported onto the finish line, the race stops: bIsRaceFinished, a final time, the results screen
      (mouse cursor shown, input mode UI).
 Run from tools/ue_mcp: python test_race.py      (L_OpenWorld open, no debug hook needed)
@@ -36,6 +37,16 @@ def lift_and_watch(char):
     return l["z"] + 200 - location(char)["z"]
 
 
+def hud_texts():
+    """Current texts of WBP_HUD (TimerText, RingsText, SpeedText), read through BP_RunnerHUD.HudWidget."""
+    widget = props(pie_actor("/Game/Game/UI/BP_RunnerHUD.BP_RunnerHUD_C"), ["HudWidget"])["HudWidget"]
+    out = {}
+    for name in ("TimerText", "RingsText", "SpeedText"):
+        block = props(widget, [name])[name]
+        out[name] = props(block if isinstance(block, dict) else ref(block), ["Text"])["Text"]
+    return out
+
+
 def check(label, ok, detail=""):
     print(f"[{'PASS' if ok else 'FAIL'}] {label} {detail}")
     return ok
@@ -54,13 +65,29 @@ def main():
 
         s = props(race, ["CountdownRemaining", "bIsRaceRunning"])
         drop = lift_and_watch(char)
-        results.append(check("countdown running, runner frozen", s["CountdownRemaining"] > 0 and not s["bIsRaceRunning"] and drop < 5,
+        results.append(check("countdown running, runner frozen", s["CountdownRemaining"] > 0 and not s["bIsRaceRunning"] and drop < 20,   # a few cm of settling, vs ≈ 135 cm when free
                              f"(remaining {s['CountdownRemaining']}, lifted 2 m: fell {drop:.0f} cm in 0.4 s)"))
         time.sleep(3.6)
         s = props(race, ["CountdownRemaining", "bIsRaceRunning", "RaceStartTimeSeconds"])
         drop = lift_and_watch(char)
         results.append(check("GO: race running, runner free", s["bIsRaceRunning"] and drop > 20,
                              f"(remaining {s['CountdownRemaining']}, lifted 2 m: fell {drop:.0f} cm in 0.4 s, start {s['RaceStartTimeSeconds']:.2f} s)"))
+
+        # A2: live HUD. Speed is read while the lifted runner falls; then the runner is put on the nearest ring.
+        lift_and_watch(char)
+        texts = hud_texts()
+        speed_kmh = int(texts["SpeedText"].split()[0] or 0)
+        results.append(check("HUD: timer runs, speed shown", texts["TimerText"] not in ("", "00:00.00") and speed_kmh > 0,
+                             f"(timer {texts['TimerText']}, speed {texts['SpeedText']})"))
+        me = location(char)
+        rings = [a for a in must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],
+                 "actor_type": ref("/Game/Game/World/BP_Ring.BP_Ring_C")}), "rings", show=0) if "UEDPIE" in a["refPath"]]
+        nearest = min(rings, key=lambda a: sum((location(a)[k] - me[k]) ** 2 for k in "xyz"))
+        ue.call("Actor", "set_actor_transform", {"actor": char, "xform": {"location": location(nearest)}})
+        time.sleep(0.4)
+        texts = hud_texts()
+        results.append(check("HUD: ring counter follows AC_RingCollector", texts["RingsText"].split()[-1] not in ("", "0"),
+                             f"({texts['RingsText']})"))
 
         line = [a for a in must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],
                 "actor_type": ref("/Game/Game/World/BP_FinishLine.BP_FinishLine_C")}), "line", show=0) if "UEDPIE" in a["refPath"]][0]

@@ -23,6 +23,7 @@ World objects (Game/World) ── know only engine Character / AC_RingCollector 
 
 Race (part 4): BP_RaceGameState ── listens to ─▶ BP_FinishLine.OnRunnerCrossed ── reads ─▶ DA_Race_OpenWorld (PDA_RaceConfig)
                  └─ dispatchers OnCountdownTick / OnRaceStarted / OnRaceFinished ─▶ BP_RunnerHUD ─▶ WBP_Countdown, WBP_Results
+AC_RingCollector.OnRingCountChanged ─▶ BP_RunnerHUD ─▶ WBP_HUD (time, rings, speed)
 
 Input: IMC_Runner (added on possession) ─ IA_Spin (Left Shift / gamepad B) ─ Started ▶ SpinBallAbility.TryActivate, Completed ▶ SpinBallAbility.End
 ```
@@ -434,7 +435,7 @@ trees only below 22° of slope, forests in patches, nothing beyond 380 m from th
 
 **Tooltips to add** (MCP can't): `BP_Ring.Spin`: "Look only: slow turn so a ring reads as a pickup."
 
-## Race structure (part 4, task A1)
+## Race structure and HUD (part 4, tasks A1–A2)
 
 Turns the course into a race: **3-2-1-GO, the clock runs, the finish line stops it, a results screen shows time,
 rings and medal, Restart reloads the level.** Built and rebuilt by `tools/ue_mcp/build_race.py` (graphs as data in
@@ -519,7 +520,19 @@ the script); the finish line is placed by `build_course.py`.
 | `HandleRaceStarted` | function | | Bound to OnRaceStarted: show GO!. |
 | `HandleRaceFinished(TimeSeconds, RingCount, Medal)` | function | | Bound to OnRaceFinished: results screen on, mouse cursor on, keyboard/mouse go to the menu. |
 
-**Comment box**: `ListenToRace`: "Create Event → Handle… functions: the HUD reacts to the race, the race never calls the HUD."
+| `RaceState` | variable (`BP_RaceGameState`) | `UI` | The race, if this level has one. Read every frame for the clock. |
+| `HudWidget` | variable (`WBP_HUD`) | `UI` | The always-on HUD: time, rings, speed. |
+| `CreateHudWidget` | function | | Create WBP_HUD and put it on screen. |
+| `ListenToRunner` | function | | Find the AC_RingCollector of the player pawn, show its count and bind OnRingCountChanged. Prints a warning if the pawn has none. |
+| `HandleRingCountChanged(NewRingCount)` | function | | Bound to OnRingCountChanged: show the new count. |
+| `UpdateSpeedDisplay` | function | | Every frame: push the pawn's speed to WBP_HUD. |
+| `UpdateTimeDisplay` | function | | Every frame: push the race clock to WBP_HUD (nothing in free roam). |
+| `EventBeginPlay` | event | | HUD widget, then listen to the race, then (one frame later, once the pawn is possessed) listen to the runner. |
+| `EventTick` | event | | Speed and time change every frame, so they are pushed every frame. |
+
+**Comment boxes**: `ListenToRace`: "Create Event → Handle… functions: the HUD reacts to the race, the race never calls the HUD."
+`ListenToRunner`: "Rings come from the AC_RingCollector capability, not from the runner class (Dependency Inversion)."
+`EventTick`: "The only per-frame UI work: values with no event (speed, clock). Rings use the dispatcher."
 
 ### Widgets
 
@@ -531,11 +544,17 @@ the script); the finish line is placed by `build_course.py`.
 | | `HideCountdown` | Remove the widget from the screen (called by ShowGo's timer). |
 | `WBP_Results` | `ShowResults(TimeSeconds, RingCount, Medal)` | Fill in the time (mm:ss.cc), rings and medal; put keyboard focus on Restart. |
 | | `RequestRestart` | Ask the race to restart (the widget doesn't know how). Called by the Restart button. |
+| `WBP_HUD` | `KmPerHourPerCmPerSecond` (float, 0.036, category `UI`) | Unit conversion for the speed display: km/h = cm/s × this. |
+| | `ShowTime(TimeSeconds)` | Display the race clock (mm:ss.cc). |
+| | `ShowRingCount(RingCount)` | Display "Rings N". |
+| | `ShowSpeed(SpeedCmPerSec)` | Display the speed in km/h, rounded. |
 
 Layout (rebuilt by the script): `WBP_Countdown` = one 160 pt gold number at 30 % of the screen height. `WBP_Results` =
-centred dark panel: FINISH!, Time, Rings, Medal, a Restart button (Enter or click).
+centred dark panel: FINISH!, Time, Rings, Medal, a Restart button (Enter or click). `WBP_HUD` (task A2) = clock
+top-left (48 pt), gold ring count under it (36 pt), speed in km/h bottom-right (48 pt).
 
-**Tested** (`test_race.py`, 4/4): frozen during the countdown (lifted 2 m, stays in the air), free after GO (falls),
+**Tested** (`test_race.py`, 6/6 with A2: the HUD clock runs, the speed shows while falling, putting the runner on a
+ring turns the counter to 1): frozen during the countdown (lifted 2 m, stays in the air), free after GO (falls),
 the finish line stops the clock and the results screen shows (cursor on). `test_perfect_run.py` now waits for GO and
 reports the race clock: 71.6 s, stopped by the finish line. `check_all.py`: 0 (it now compiles the widgets too).
 

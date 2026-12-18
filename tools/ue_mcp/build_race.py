@@ -1,11 +1,11 @@
-"""Part 4, task A1: race structure (countdown, timer, finish line, results).
+"""Part 4, tasks A1–A2: race structure (countdown, timer, finish line, results) and the live HUD (time, rings, speed).
 
 Creates (or updates) and wires, in this order:
   PDA_RaceConfig (Game/Core)  + DA_Race_OpenWorld (Game/Data)   countdown length and medal times
   BP_FinishLine  (Game/World)  trigger; dispatcher OnRunnerCrossed(Runner). Knows only the engine Character.
   BP_RaceGameState (Game/Core) the race rules: countdown -> race -> finish; dispatchers OnCountdownTick,
                                OnRaceStarted, OnRaceFinished. Listens to every BP_FinishLine of the level.
-  WBP_Countdown, WBP_Results (Game/UI) dumb views: functions that display what they are given
+  WBP_Countdown, WBP_Results, WBP_HUD (Game/UI) dumb views: functions that display what they are given
   BP_RunnerHUD   (Game/UI)     UI composition root: creates the widgets and feeds them from the dispatchers
   BP_RunnerGameMode            GameStateClass = BP_RaceGameState, HUDClass = BP_RunnerHUD
 
@@ -283,6 +283,36 @@ RESULTS_FUNCTIONS = {
 }
 
 
+HUD_WIDGET = f"{UI}/WBP_HUD.WBP_HUD"
+HUD_WIDGET_FUNCTIONS = {
+    "ShowTime": ((("TimeSeconds", "float"),), (), '''
+(fn ShowTime (TimeSeconds)
+  (Widget|SetText(Text) :self (Variables|WBP_HUD|GetTimerText)
+    :InText (Utilities|Text|ToText(String) (Utilities|String|TimeSecondstoString :InSeconds TimeSeconds))))
+'''),
+    "ShowRingCount": ((("RingCount", "int"),), (), '''
+(fn ShowRingCount (RingCount)
+  (Widget|SetText(Text) :self (Variables|WBP_HUD|GetRingsText)
+    :InText (Utilities|Text|ToText(String) (Utilities|String|Append :A "Rings  " :B (Utilities|String|ToString(Integer) :InInt RingCount)))))
+'''),
+    # Speed in km/h, rounded: cm/s × KmPerHourPerCmPerSecond
+    "ShowSpeed": ((("SpeedCmPerSec", "float"),), (), '''
+(fn ShowSpeed (SpeedCmPerSec)
+  (Widget|SetText(Text) :self (Variables|WBP_HUD|GetSpeedText)
+    :InText (Utilities|Text|ToText(String) (Utilities|String|Append
+      :A (Utilities|String|ToString(Integer) :InInt (Math|Float|Round :A (* SpeedCmPerSec (Variables|UI|GetKmPerHourPerCmPerSecond))))
+      :B " km/h"))))
+'''),
+}
+
+
+def corner(x, y, dx, dy):
+    """Canvas slot pinned to a screen corner (x, y in 0..1), dx / dy pixels in from it."""
+    return {"layoutData": {"offsets": {"left": dx, "top": dy, "right": 0, "bottom": 0},
+                           "anchors": {"minimum": {"x": x, "y": y}, "maximum": {"x": x, "y": y}},
+                           "alignment": {"x": x, "y": y}}, "bAutoSize": True}
+
+
 def write_functions(bp, bp_path, functions):
     for name, (ins, outs, _) in functions.items():
         K.add_function(bp, bp_path, name, ins, outs)
@@ -326,6 +356,21 @@ def step_ui():
     call_node_after(RESULTS + ":EventGraph", "Clicked", "CallFunction|RequestRestart")
     K.compile_bp(wbp, "WBP_Results")
 
+    # WBP_HUD: race time top-left, rings under it, speed bottom-right
+    wbp, root = fresh_widget_bp("WBP_HUD")
+    left = dict(text_style(48), justification="Left")
+    add_widget(wbp, "TextBlock", "TimerText", root, dict(left, text=""), corner(0, 0, 40, 30), variable=True)
+    add_widget(wbp, "TextBlock", "RingsText", root, dict(left, font=dict(left["font"], size=36), colorAndOpacity=GOLD, text=""),
+               corner(0, 0, 40, 95), variable=True)
+    add_widget(wbp, "TextBlock", "SpeedText", root, dict(text_style(48), justification="Right", text=""),
+               corner(1, 1, -40, -30), variable=True)
+    K.add_var(wbp, "KmPerHourPerCmPerSecond", "float", "UI")
+    ue.call("BP", "compile_blueprint", {"blueprint": wbp})
+    must(ue.call("Obj", "set_properties", {"instance": wbp, "values": json.dumps({"KmPerHourPerCmPerSecond": 0.036})}), "km/h factor", show=0)
+    write_functions(wbp, HUD_WIDGET, HUD_WIDGET_FUNCTIONS)
+    dsl.clear(HUD_WIDGET + ":EventGraph", keep_entry=False)   # drop the default ghost events (no dead code)
+    K.compile_bp(wbp, "WBP_HUD")
+
 
 # ---- BP_RunnerHUD: the UI composition root. Listens to the race, creates and feeds the widgets.
 HUD_FUNCTIONS = {
@@ -334,6 +379,7 @@ HUD_FUNCTIONS = {
 (fn ListenToRace ()
   (bind race (Utilities|Casting|CastToBP_RaceGameState :Object (Game|GetGameState))
     (:then
+      (Variables|UI|SetRaceState race)
       (Variables|UI|SetCountdownWidget (UserInterface|CreateWidget :Class "{COUNTDOWN}_C" :OwningPlayer (HUD|GetOwningPlayerController :self self)))
       (UserInterface|Viewport|AddtoViewport :self (Variables|UI|GetCountdownWidget))
       (Default|BindEventtoOnCountdownTick :self race :Delegate (EventDispatchers|CreateEvent))
@@ -360,12 +406,59 @@ HUD_FUNCTIONS = {
   (Class|WBPResults|ShowResults :self results :TimeSeconds TimeSeconds :RingCount RingCount :Medal Medal))
 '''),
 }
+HUD_FUNCTIONS.update({
+    "CreateHudWidget": ((), (), f'''
+(fn CreateHudWidget ()
+  (Variables|UI|SetHudWidget (UserInterface|CreateWidget :Class "{HUD_WIDGET}_C" :OwningPlayer (HUD|GetOwningPlayerController :self self)))
+  (UserInterface|Viewport|AddtoViewport :self (Variables|UI|GetHudWidget)))
+'''),
+    # Rings come from the runner's AC_RingCollector capability (no dependency on the runner class)
+    "ListenToRunner": ((), (), '''
+(fn ListenToRunner ()
+  (bind collector (Utilities|Casting|CastToAC_RingCollector
+                    :Object (Actor|GetComponentbyClass :self (HUD|GetOwningPawn :self self) :ComponentClass "/Game/Game/World/AC_RingCollector.AC_RingCollector_C"))
+    (:then
+      (Class|WBPHUD|ShowRingCount :self (Variables|UI|GetHudWidget) :RingCount (Class|ACRingCollector|GetRingCount collector))
+      (Default|BindEventtoOnRingCountChanged :self collector :Delegate (EventDispatchers|CreateEvent)))
+    (:CastFailed
+      (Development|PrintString "BP_RunnerHUD: the player pawn has no AC_RingCollector, no ring counter"))))
+'''),
+    "HandleRingCountChanged": ((("NewRingCount", "int"),), (), '''
+(fn HandleRingCountChanged (NewRingCount)
+  (Class|WBPHUD|ShowRingCount :self (Variables|UI|GetHudWidget) :RingCount NewRingCount))
+'''),
+    # Speed and time change every frame, so they are pushed every frame from EventTick (no event to listen to)
+    "UpdateSpeedDisplay": ((), (), '''
+(fn UpdateSpeedDisplay ()
+  (bind pawn (HUD|GetOwningPawn :self self))
+  (Utilities|IsValid pawn
+    (:"Is Valid"
+      (Class|WBPHUD|ShowSpeed :self (Variables|UI|GetHudWidget) :SpeedCmPerSec (Math|Vector|VectorLength :A (Transformation|GetVelocity :self pawn))))
+    (:"Is Not Valid")))
+'''),
+    "UpdateTimeDisplay": ((), (), '''
+(fn UpdateTimeDisplay ()
+  (bind race (Variables|UI|GetRaceState))
+  (Utilities|IsValid race
+    (:"Is Valid"
+      (Class|WBPHUD|ShowTime :self (Variables|UI|GetHudWidget) :TimeSeconds (Class|BPRaceGameState|GetElapsedTimeSeconds :self race)))
+    (:"Is Not Valid")))
+'''),
+})
 HUD_BINDINGS = [("HandleCountdownTick", "Bind Event to On Countdown Tick"),
                 ("HandleRaceStarted", "Bind Event to On Race Started"),
                 ("HandleRaceFinished", "Bind Event to On Race Finished")]
+# The pawn may not be possessed yet in the HUD's BeginPlay: the runner is looked up one frame later.
 HUD_EVENTS = '''
 (event EventBeginPlay
-  (CallFunction|ListenToRace))
+  (CallFunction|CreateHudWidget)
+  (CallFunction|ListenToRace)
+  (Utilities|FlowControl|DelayUntilNextTick)
+  (CallFunction|ListenToRunner))
+
+(event EventTick (DeltaSeconds)
+  (CallFunction|UpdateSpeedDisplay)
+  (CallFunction|UpdateTimeDisplay))
 '''
 
 
@@ -373,9 +466,12 @@ def step_hud():
     if K.exists(f"{UI}/BP_RunnerHUD"):            # rebuilt from scratch: its variables point at the widget classes
         must(ue.call("Asset", "delete", {"path": f"{UI}/BP_RunnerHUD"}), "delete old BP_RunnerHUD", show=0)
     bp = K.create_bp(UI, "BP_RunnerHUD", "/Script/Engine.HUD")
+    K.add_obj_var(bp, "RaceState", STATE + "_C", "UI")
     K.add_obj_var(bp, "CountdownWidget", COUNTDOWN + "_C", "UI")
+    K.add_obj_var(bp, "HudWidget", HUD_WIDGET + "_C", "UI")
     write_functions(bp, HUD, HUD_FUNCTIONS)
     K.bind_create_events(HUD + ":ListenToRace", HUD_BINDINGS)
+    K.bind_create_events(HUD + ":ListenToRunner", [("HandleRingCountChanged", "Bind Event to On Ring Count Changed")])
     dsl.write(HUD + ":EventGraph", HUD_EVENTS)
     K.arrange(HUD + ":EventGraph")
     K.compile_bp(bp, "BP_RunnerHUD")
