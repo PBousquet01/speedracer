@@ -68,6 +68,39 @@ def place_finish_line():
     must(ue.call("Obj", "set_properties", {"instance": line, "values": json.dumps({"bIsSpatiallyLoaded": False})}), "always loaded")
 
 
+CHECKPOINT, OUT_OF_BOUNDS = "/Game/Game/World/BP_Checkpoint", "/Game/Game/World/BP_OutOfBounds"
+CHECKPOINT_AFTER_JUMPS = (1, 3, 5, 6, 8)   # ≈ every 500 m; respawn on the descent just after these jumps' landings
+CHECKPOINT_PAST_LANDING_M = 15
+CHECKPOINT_MARKER_SIDE_M = 36             # marker towers stand beyond the ridable side walls (18–32 m)
+
+
+def place_checkpoints():
+    """BP_Checkpoint across the course just after some jump landings (still on the descent, so a respawned runner
+    picks up speed again), numbered in course order, with two small beacon towers as markers. Plus BP_OutOfBounds:
+    a safety net 30–50 m under the lowest terrain, as big as the map, always loaded. Replaces older ones."""
+    for a in must(ue.call("Scene", "find_actors", {"name": "Course_Checkpoint", "tag": "", "collision_channels": []}), "old", show=0) or []:
+        ue.call("Scene", "remove_from_scene", {"actor": a})
+    for a in must(ue.call("Scene", "find_actors", {"name": "Course_OutOfBounds", "tag": "", "collision_channels": []}), "old", show=0) or []:
+        ue.call("Scene", "remove_from_scene", {"actor": a})
+    jumps = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "jumps.json")))["jumps"]
+    for index, n in enumerate(CHECKPOINT_AFTER_JUMPS, 1):
+        x, y, z, hd = at(jumps[n - 1]["land_s"] + CHECKPOINT_PAST_LANDING_M)
+        folder, label = "Course/Checkpoints", f"Course_Checkpoint_{index}"
+        cp = L.place(CHECKPOINT, label, folder, (x, y, L.ground_z(x, y)), (0, hd, 0), material=None)
+        must(ue.call("Obj", "set_properties", {"instance": cp, "values": json.dumps({"CheckpointIndex": index})}), label)
+        for side_label, metres in (("L", CHECKPOINT_MARKER_SIDE_M), ("R", -CHECKPOINT_MARKER_SIDE_M)):
+            L.tower(f"{label}_Marker{side_label}", folder, *side(x, y, hd, metres), height=1200, diameter=250)
+    half_map_cm, lowest_cm = (L.N - 1) * 100 / 2 + 2000, float(L._H.min() - 32768) * 100 / 128
+    net = L.place(OUT_OF_BOUNDS, "Course_OutOfBounds", "Course/Checkpoints", (0, 0, lowest_cm - 5000), (0, 0, 0),
+                  (half_map_cm / 50, half_map_cm / 50, 20), material=None)     # BP_OutOfBounds trigger = 1 m cube
+    must(ue.call("Obj", "set_properties", {"instance": net, "values": json.dumps({"bIsSpatiallyLoaded": False})}), "net always loaded")
+
+
+if "--checkpoints-only" in sys.argv:     # python build_course.py --checkpoints-only : add/move checkpoints and the net only
+    place_checkpoints()
+    must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
+    sys.exit()
+
 if "--finish-only" in sys.argv:          # python build_course.py --finish-only : add/move the finish line, nothing else
     place_finish_line()
     must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
@@ -208,6 +241,7 @@ for k in range(10):
     x, y = fx + 1800 * math.cos(a), fy + 1800 * math.sin(a)
     ring(f"Course_FinishRing_{k}", "Course/Finish", x, y, L.ground_z(x, y) + 120)
 place_finish_line()
+place_checkpoints()
 
 # ---------------- player start on the summit pad, facing down the course
 ps = must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],

@@ -1,9 +1,10 @@
-"""Tasks A1–A2 check (L_OpenWorld): countdown -> race -> finish line -> results.
+"""Tasks A1–A3 check (L_OpenWorld): countdown -> race -> finish line -> results.
 
 Starts Play and checks, without touching the keyboard:
   1. during the countdown the runner is frozen (lifted 2 m, it stays in the air) and CountdownRemaining counts down;
   2. after GO the race is running and the runner moves again (lifted 2 m, it falls);
   A2: the HUD timer runs, the speed is shown, and picking up a ring (runner put on the nearest one) updates the counter;
+  A3: put on checkpoint 1, the tracker and the HUD message update; dropped into the out-of-bounds net, it respawns there;
   3. teleported onto the finish line, the race stops: bIsRaceFinished, a final time, the results screen
      (mouse cursor shown, input mode UI).
 Run from tools/ue_mcp: python test_race.py      (L_OpenWorld open, no debug hook needed)
@@ -41,7 +42,7 @@ def hud_texts():
     """Current texts of WBP_HUD (TimerText, RingsText, SpeedText), read through BP_RunnerHUD.HudWidget."""
     widget = props(pie_actor("/Game/Game/UI/BP_RunnerHUD.BP_RunnerHUD_C"), ["HudWidget"])["HudWidget"]
     out = {}
-    for name in ("TimerText", "RingsText", "SpeedText"):
+    for name in ("TimerText", "RingsText", "SpeedText", "MessageText"):
         block = props(widget, [name])[name]
         out[name] = props(block if isinstance(block, dict) else ref(block), ["Text"])["Text"]
     return out
@@ -54,6 +55,11 @@ def check(label, ok, detail=""):
 
 def main():
     results = []
+    # Read from the editor world before Play (in Play the tools only see the play world, where far actors aren't loaded)
+    places = {}
+    for label in ("Course_Checkpoint_1", "Course_OutOfBounds"):
+        found = must(ue.call("Scene", "find_actors", {"name": label, "tag": "", "collision_channels": []}), label, show=0)
+        places[label] = location(found[0])
     if json.loads(ue.call("Editor", "IsPIERunning", {})[0])["returnValue"]:
         ue.call("Editor", "StopPIE", {})
     ue.call("Editor", "StartPIE", {"options": {"WarmupSeconds": 0.5}})
@@ -88,6 +94,25 @@ def main():
         texts = hud_texts()
         results.append(check("HUD: ring counter follows AC_RingCollector", texts["RingsText"].split()[-1] not in ("", "0"),
                              f"({texts['RingsText']})"))
+
+        # A3: checkpoint 1 (streamed in by World Partition: the runner is moved there first, then waits), then a fall
+        # into the safety net under the map must bring it back to checkpoint 1.
+        cl = places["Course_Checkpoint_1"]
+        ue.call("Actor", "set_actor_transform", {"actor": char, "xform": {"location": {**cl, "z": cl["z"] + 200}}})
+        tracker = [c for c in must(ue.call("Actor", "get_components", {"actor": char}), "comps", show=0) if "CheckpointTracker" in c["refPath"]][0]
+        deadline = time.time() + 3.0
+        while props(tracker, ["LastCheckpointIndex"])["LastCheckpointIndex"] < 1 and time.time() < deadline:
+            time.sleep(0.1)          # waiting for World Partition to stream the checkpoint in
+        index = props(tracker, ["LastCheckpointIndex"])["LastCheckpointIndex"]
+        texts = hud_texts()
+        results.append(check("checkpoint 1 reached (tracker + HUD message)", index == 1 and texts["MessageText"] == "Checkpoint 1",
+                             f"(tracker index {index}, message '{texts['MessageText']}')"))
+        nl = places["Course_OutOfBounds"]
+        ue.call("Actor", "set_actor_transform", {"actor": char, "xform": {"location": {**cl, "z": nl["z"] + 1000}}})
+        time.sleep(0.6)
+        back = location(char)
+        gap = sum((back[k] - cl[k]) ** 2 for k in "xyz") ** 0.5
+        results.append(check("out of bounds -> respawn at checkpoint 1", gap < 600, f"({gap / 100:.1f} m from the checkpoint)"))
 
         line = [a for a in must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],
                 "actor_type": ref("/Game/Game/World/BP_FinishLine.BP_FinishLine_C")}), "line", show=0) if "UEDPIE" in a["refPath"]][0]

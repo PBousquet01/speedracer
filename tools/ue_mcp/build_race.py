@@ -295,6 +295,17 @@ HUD_WIDGET_FUNCTIONS = {
   (Widget|SetText(Text) :self (Variables|WBP_HUD|GetRingsText)
     :InText (Utilities|Text|ToText(String) (Utilities|String|Append :A "Rings  " :B (Utilities|String|ToString(Integer) :InInt RingCount)))))
 '''),
+    # "Checkpoint N" in the middle of the screen for MessageDisplaySeconds
+    "ShowCheckpointReached": ((("CheckpointIndex", "int"),), (), '''
+(fn ShowCheckpointReached (CheckpointIndex)
+  (Widget|SetText(Text) :self (Variables|WBP_HUD|GetMessageText)
+    :InText (Utilities|Text|ToText(String) (Utilities|String|Append :A "Checkpoint " :B (Utilities|String|ToString(Integer) :InInt CheckpointIndex))))
+  (Utilities|Time|SetTimerbyEvent :Delegate (EventDispatchers|CreateEvent) :Time (Variables|UI|GetMessageDisplaySeconds) :bLooping false))
+'''),
+    "ClearMessage": ((), (), '''
+(fn ClearMessage ()
+  (Widget|SetText(Text) :self (Variables|WBP_HUD|GetMessageText) :InText ""))
+'''),
     # Speed in km/h, rounded: cm/s × KmPerHourPerCmPerSecond
     "ShowSpeed": ((("SpeedCmPerSec", "float"),), (), '''
 (fn ShowSpeed (SpeedCmPerSec)
@@ -364,10 +375,16 @@ def step_ui():
                corner(0, 0, 40, 95), variable=True)
     add_widget(wbp, "TextBlock", "SpeedText", root, dict(text_style(48), justification="Right", text=""),
                corner(1, 1, -40, -30), variable=True)
+    message_slot = json.loads(json.dumps(CENTRED))
+    message_slot["layoutData"]["anchors"] = {"minimum": {"x": 0.5, "y": 0.22}, "maximum": {"x": 0.5, "y": 0.22}}
+    add_widget(wbp, "TextBlock", "MessageText", root, dict(text_style(56, GOLD, 4), text=""), message_slot, variable=True)
     K.add_var(wbp, "KmPerHourPerCmPerSecond", "float", "UI")
+    K.add_var(wbp, "MessageDisplaySeconds", "float", "UI")
     ue.call("BP", "compile_blueprint", {"blueprint": wbp})
-    must(ue.call("Obj", "set_properties", {"instance": wbp, "values": json.dumps({"KmPerHourPerCmPerSecond": 0.036})}), "km/h factor", show=0)
+    must(ue.call("Obj", "set_properties", {"instance": wbp, "values": json.dumps(
+        {"KmPerHourPerCmPerSecond": 0.036, "MessageDisplaySeconds": 1.5})}), "widget defaults", show=0)
     write_functions(wbp, HUD_WIDGET, HUD_WIDGET_FUNCTIONS)
+    K.bind_create_event(HUD_WIDGET + ":ShowCheckpointReached", "ClearMessage", "Set Timer by Event")
     dsl.clear(HUD_WIDGET + ":EventGraph", keep_entry=False)   # drop the default ghost events (no dead code)
     K.compile_bp(wbp, "WBP_HUD")
 
@@ -413,8 +430,8 @@ HUD_FUNCTIONS.update({
   (UserInterface|Viewport|AddtoViewport :self (Variables|UI|GetHudWidget)))
 '''),
     # Rings come from the runner's AC_RingCollector capability (no dependency on the runner class)
-    "ListenToRunner": ((), (), '''
-(fn ListenToRunner ()
+    "ListenToRings": ((), (), '''
+(fn ListenToRings ()
   (bind collector (Utilities|Casting|CastToAC_RingCollector
                     :Object (Actor|GetComponentbyClass :self (HUD|GetOwningPawn :self self) :ComponentClass "/Game/Game/World/AC_RingCollector.AC_RingCollector_C"))
     (:then
@@ -422,6 +439,19 @@ HUD_FUNCTIONS.update({
       (Default|BindEventtoOnRingCountChanged :self collector :Delegate (EventDispatchers|CreateEvent)))
     (:CastFailed
       (Development|PrintString "BP_RunnerHUD: the player pawn has no AC_RingCollector, no ring counter"))))
+'''),
+    # Checkpoints come from the runner's AC_CheckpointTracker capability
+    "ListenToCheckpoints": ((), (), '''
+(fn ListenToCheckpoints ()
+  (bind tracker (Utilities|Casting|CastToAC_CheckpointTracker
+                  :Object (Actor|GetComponentbyClass :self (HUD|GetOwningPawn :self self) :ComponentClass "/Game/Game/World/AC_CheckpointTracker.AC_CheckpointTracker_C"))
+    (:then
+      (Default|BindEventtoOnCheckpointReached :self tracker :Delegate (EventDispatchers|CreateEvent)))
+    (:CastFailed)))
+'''),
+    "HandleCheckpointReached": ((("CheckpointIndex", "int"),), (), '''
+(fn HandleCheckpointReached (CheckpointIndex)
+  (Class|WBPHUD|ShowCheckpointReached :self (Variables|UI|GetHudWidget) :CheckpointIndex CheckpointIndex))
 '''),
     "HandleRingCountChanged": ((("NewRingCount", "int"),), (), '''
 (fn HandleRingCountChanged (NewRingCount)
@@ -448,13 +478,14 @@ HUD_FUNCTIONS.update({
 HUD_BINDINGS = [("HandleCountdownTick", "Bind Event to On Countdown Tick"),
                 ("HandleRaceStarted", "Bind Event to On Race Started"),
                 ("HandleRaceFinished", "Bind Event to On Race Finished")]
-# The pawn may not be possessed yet in the HUD's BeginPlay: the runner is looked up one frame later.
+# The pawn may not be possessed yet in the HUD's BeginPlay: the runner's components are looked up one frame later.
 HUD_EVENTS = '''
 (event EventBeginPlay
   (CallFunction|CreateHudWidget)
   (CallFunction|ListenToRace)
   (Utilities|FlowControl|DelayUntilNextTick)
-  (CallFunction|ListenToRunner))
+  (CallFunction|ListenToRings)
+  (CallFunction|ListenToCheckpoints))
 
 (event EventTick (DeltaSeconds)
   (CallFunction|UpdateSpeedDisplay)
@@ -471,7 +502,8 @@ def step_hud():
     K.add_obj_var(bp, "HudWidget", HUD_WIDGET + "_C", "UI")
     write_functions(bp, HUD, HUD_FUNCTIONS)
     K.bind_create_events(HUD + ":ListenToRace", HUD_BINDINGS)
-    K.bind_create_events(HUD + ":ListenToRunner", [("HandleRingCountChanged", "Bind Event to On Ring Count Changed")])
+    K.bind_create_events(HUD + ":ListenToRings", [("HandleRingCountChanged", "Bind Event to On Ring Count Changed")])
+    K.bind_create_events(HUD + ":ListenToCheckpoints", [("HandleCheckpointReached", "Bind Event to On Checkpoint Reached")])
     dsl.write(HUD + ":EventGraph", HUD_EVENTS)
     K.arrange(HUD + ":EventGraph")
     K.compile_bp(bp, "BP_RunnerHUD")

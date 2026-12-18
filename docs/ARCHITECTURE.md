@@ -24,6 +24,8 @@ World objects (Game/World) ── know only engine Character / AC_RingCollector 
 Race (part 4): BP_RaceGameState ── listens to ─▶ BP_FinishLine.OnRunnerCrossed ── reads ─▶ DA_Race_OpenWorld (PDA_RaceConfig)
                  └─ dispatchers OnCountdownTick / OnRaceStarted / OnRaceFinished ─▶ BP_RunnerHUD ─▶ WBP_Countdown, WBP_Results
 AC_RingCollector.OnRingCountChanged ─▶ BP_RunnerHUD ─▶ WBP_HUD (time, rings, speed)
+BP_Checkpoint / BP_OutOfBounds ── know only ─▶ AC_CheckpointTracker (on the runner) ── OnCheckpointReached ─▶ BP_RunnerHUD
+IA_RespawnAtCheckpoint (R / gamepad Y) ─▶ BP_RunnerCharacter (routes only) ─▶ CheckpointTracker.RespawnAtCheckpoint
 
 Input: IMC_Runner (added on possession) ─ IA_Spin (Left Shift / gamepad B) ─ Started ▶ SpinBallAbility.TryActivate, Completed ▶ SpinBallAbility.End
 ```
@@ -561,6 +563,67 @@ reports the race clock: 71.6 s, stopped by the finish line. `check_all.py`: 0 (i
 **Known limits**: medals are text, not an enum (`E_Medal` would be cleaner, but the MCP tools can't create enums);
 the getters are not marked *Pure* (see *Known tool limitations*). The finish line is the only way to end a race: falling off
 the map is handled by checkpoints (task A3).
+
+## Checkpoints and respawn (part 4, task A3)
+
+**Pass a checkpoint and it becomes your respawn point. Fall off the world and you're put back there; stuck, press
+R (gamepad Y) to go back yourself.** The race clock keeps running: a respawn costs time, that's the penalty.
+Built by `tools/ue_mcp/build_checkpoints.py`; placed by `build_course.py` (`--checkpoints-only` for just these).
+
+| Asset | Path | Responsibility |
+|---|---|---|
+| `AC_CheckpointTracker` | `Game/World` | Capability component on the runner: remembers the respawn point and the last checkpoint index, respawns its owner. Same idea as `AC_RingCollector`. |
+| `BP_Checkpoint` | `Game/World` | Trigger across the course (60 × 30 × 6 m). Tells the tracker of whoever crosses it: "checkpoint N, respawn here". |
+| `BP_OutOfBounds` | `Game/World` | Trigger (1 m cube, scaled per placed instance). Respawns whoever enters it. Placed as one safety net 30–50 m under the lowest terrain, as big as the map, always loaded. |
+| `IA_RespawnAtCheckpoint` | `Game/Input` | R / gamepad Y in `IMC_Runner`. `BP_RunnerCharacter` will route it to `CheckpointTracker.RespawnAtCheckpoint` (**not wired yet**: the graph tools only see a new input action after an editor restart; then re-run `build_checkpoints.py`). |
+
+Placement (`build_course.py`): 5 checkpoints, 15 m after the landings of jumps 1, 3, 5, 6 and 8 (≈ every 500 m),
+still on the descent, so a respawned runner picks up speed again. Each has two small beacon towers 36 m left and
+right (beyond the ridable side walls).
+
+**Why this design** (oral defense):
+- *Dependency Inversion*: checkpoints and the net only know the `AC_CheckpointTracker` capability. Any actor
+  carrying one can use checkpoints; no world object knows `BP_RunnerCharacter`.
+- *Single Responsibility*: the tracker remembers and teleports; checkpoints only say "you're here"; the character
+  only routes the key; the HUD only shows the message.
+- *Why a trigger net, not a height check every frame*: no Tick, no level-specific number in the component, and a
+  designer can drop extra `BP_OutOfBounds` volumes anywhere (pits, off a high route) without touching a graph.
+- *Why no automatic "stuck" detection*: standing still is normal during the countdown and on the results screen, and
+  the tracker would have to know about the race to tell. The R key is simpler and the player decides (KISS).
+
+### AC_CheckpointTracker
+
+| Member | Kind | Category | Tooltip text |
+|---|---|---|---|
+| `RespawnTransform` | variable (Transform) | `Checkpoint` | Where the owner reappears: the last checkpoint's respawn point, or its start position. |
+| `LastCheckpointIndex` | variable (int) | `Checkpoint` | Index of the last checkpoint reached; 0 = the start. |
+| `OnCheckpointReached(CheckpointIndex)` | dispatcher | | A new checkpoint became the respawn point. The HUD listens. |
+| `OnRespawned` | dispatcher | | The owner was just put back at the respawn point. |
+| `RememberStart` | function | | Makes the owner's starting position checkpoint 0. Called at BeginPlay. |
+| `ReachCheckpoint(CheckpointIndex, NewRespawnTransform)` | function | | Called by BP_Checkpoint. Only a higher index counts, so running back through an older checkpoint changes nothing. |
+| `RespawnAtCheckpoint` | function | | Teleports the owner to RespawnTransform, stops it and turns the camera to face the course. |
+
+**Comment boxes**: `ReachCheckpoint`: "Checkpoints only count forwards." `RespawnAtCheckpoint`: "Teleport, stop, face the course (the camera follows the controller's rotation)."
+
+### BP_Checkpoint / BP_OutOfBounds
+
+| Member | Kind | Tooltip text |
+|---|---|---|
+| `BP_Checkpoint.CheckpointIndex` | int, instance editable, category `Checkpoint` | Order of this checkpoint along the course (1, 2, 3…). Higher = further. |
+| `BP_Checkpoint.RespawnHeightCm` | float, 150, category `Checkpoint` | The runner reappears this high above the checkpoint's origin (on the ground), so it never spawns inside the floor. |
+| `BP_Checkpoint.HandleOverlap(OtherActor)` | function | Actors with an AC_CheckpointTracker get this checkpoint as their respawn point. |
+| `BP_OutOfBounds.HandleOverlap(OtherActor)` | function | Actors with an AC_CheckpointTracker are put back at their last checkpoint. |
+
+**Comment box** in both `HandleOverlap`: "Only actors carrying an AC_CheckpointTracker react: no dependency on our runner class."
+
+### HUD additions
+- `WBP_HUD`: `MessageText` (centre, 22 % from the top); `MessageDisplaySeconds` (float, s, 1.5, category `UI`, tooltip "How long a message such as 'Checkpoint 2' stays on screen."); `ShowCheckpointReached(CheckpointIndex)` (tooltip "Show 'Checkpoint N', cleared after MessageDisplaySeconds."); `ClearMessage` (tooltip "Empty the message line. Called by ShowCheckpointReached's timer.").
+- `BP_RunnerHUD`: `ListenToRunner` was split into `ListenToRings` and `ListenToCheckpoints` (tooltip "Find the AC_CheckpointTracker of the player pawn and bind OnCheckpointReached."); `HandleCheckpointReached(CheckpointIndex)` (tooltip "Bound to OnCheckpointReached: show the message.").
+
+**Tested** (`test_race.py`, 8/8): put on checkpoint 1, the tracker index becomes 1 and the HUD says "Checkpoint 1";
+dropped into the net, the runner is back 1.2 m from checkpoint 1. Perfect run still finishes (73.0 s on the race clock).
+*Seen once in ~6 runs: the "frozen during the countdown" check failed when Play took unusually long to start (1.2 s);
+it passed in every other run.*
 
 ## Level design notes
 

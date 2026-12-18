@@ -20,7 +20,7 @@ Run everything from this folder: `python <script>.py`.
 | Script | What it checks |
 |---|---|
 | `check_all.py` | Compiles every Blueprint and widget in `/Game/Game` with warnings as errors. Should print `0`. |
-| `test_race.py` | `L_OpenWorld`: countdown freezes the runner, GO releases it, the HUD clock / speed / ring counter update, the finish line stops the clock and shows the results (6 checks). |
+| `test_race.py` | `L_OpenWorld`: countdown freezes the runner, GO releases it, the HUD clock / speed / ring counter update, checkpoint 1 is recorded (HUD message), the out-of-bounds net respawns the runner there, the finish line stops the clock and shows the results (8 checks). |
 | `test_slope.py` | (L_Sandbox) Same start speed on flat ground / downhill / uphill (20° ramp). |
 | `test_coast.py [speed]` | (L_Sandbox) Coasting deceleration on flat ground with no input. |
 | `test_loop.py [speed]` | (L_Sandbox) Trajectory from the bottom of `TestLoop` (3000 = falls off, 4500 = full loop). |
@@ -48,6 +48,8 @@ Run everything from this folder: `python <script>.py`.
 |---|---|
 | `levelkit.py` | Terrain height read from the heightmap (`ground_z`, from `H_Course.png`) + parametric pieces: `ramp` (curved kicker), `quarter_pipe`, `half_pipe`, `pillar`, `arch`, `platform`, `box`. |
 | `build_course.py` | Dresses the course from `art/heightmaps/course.json` and `jumps.json`: start boost, cliff ramp and gate, one jump per hill (curved ramp + `BP_LaunchRamp` at the lip + small boost pad pitched to the slope + ring arc), a ring every 25 m on the racing line (not inside jumps), a landmark tower beside each big climb, a relaunch boost, finish gate and ring circle, player start on the summit, and the high routes (`Course/HighRoutes/RouteX`: tilted springs, slab, bridge slabs, bridge boost pad, drop trigger, ring arcs). To change the jumps: re-run `plan_crest_jumps.py`, then `clear_old_dressing.py` + `build_course.py`. |
+| `build_checkpoints.py` | Checkpoints (part 4, A3): `AC_CheckpointTracker`, `BP_Checkpoint`, `BP_OutOfBounds`, `IA_RespawnAtCheckpoint` (+ `IMC_Runner` keys), the runner's `CheckpointTracker` component and input routing. Run before `build_race.py hud`. A new input action is only usable by the graph tools after an editor restart: the script says so and skips the routing. |
+| `build_course.py --checkpoints-only` | Adds or moves only the 5 checkpoints (with marker towers) and the out-of-bounds net. |
 | `build_course.py --finish-only` | Adds or moves only `Course_FinishLine` (`BP_FinishLine`, always loaded), without rebuilding the course. |
 | `build_race.py [steps]` | Race structure and HUD (part 4, A1–A2): `PDA_RaceConfig` + `DA_Race_OpenWorld`, `BP_FinishLine`, `BP_RaceGameState`, `WBP_Countdown`, `WBP_Results`, `WBP_HUD`, `BP_RunnerHUD`, game mode classes. Safe to re-run (graphs rewritten, widgets and HUD rebuilt). Details in the script's docstring. |
 | `build_launch_ramp.py` | Creates `BP_LaunchRamp` (trigger + aim arrow + `LaunchSpeed` / `LaunchAngleDeg`, `HandleOverlap` graph). |

@@ -101,7 +101,7 @@ Do the items in this order, one at a time, with a check-in after each (CLAUDE.md
 |---|------|---------------------|
 | 1 | ✅ **Race structure**: start countdown, timer, finish-line trigger that stops it, results screen (time, rings, medal) — `build_race.py`, `BP_RaceGameState`, `BP_FinishLine`, `BP_RunnerHUD`, `WBP_Countdown`, `WBP_Results`, `DA_Race_OpenWorld` (gold 75 s / silver 90 s / bronze 110 s) | Play: 3-2-1-GO, run the course, the finish line stops the clock and shows your result; Restart reloads. `test_race.py` 4/4, perfect run 71.6 s on the race clock |
 | 2 | ✅ **HUD** `WBP_HUD`: timer, ring count (listens to `AC_RingCollector.OnRingCountChanged`), speed — fed by `BP_RunnerHUD` | The numbers update live while you run. `test_race.py` 6/6 |
-| 3 | **Checkpoints + respawn**: out of bounds / stuck → last checkpoint; a restart-from-checkpoint input | Fall off the map → back at the last checkpoint |
+| 3 | ✅ **Checkpoints + respawn**: 5 checkpoints (`BP_Checkpoint`, marker towers), out-of-bounds net (`BP_OutOfBounds`) → last checkpoint, via `AC_CheckpointTracker` on the runner; "Checkpoint N" on the HUD. **Still to do:** the R / gamepad-Y respawn key (`IA_RespawnAtCheckpoint`, already mapped in `IMC_Runner`) isn't routed yet: restart the editor, then re-run `build_checkpoints.py` | Fall off the map → back at the last checkpoint. `test_race.py` 8/8 |
 | 4 | **Pause menu**: resume / restart / quit | Escape pauses the race |
 | 5 | **Main menu**: title, play, quit (course select later) | The game starts on a title screen |
 | 6 | **Best times saved** (SaveGame) + bronze / silver / gold medal times per course | Your best time is still there after a restart |
@@ -145,6 +145,7 @@ Numbered R1–R3 so the numbers of groups D and E stay the same.
 | 20 | **More content**: a second course or acts | More to play |
 
 ## Still to do by hand
+- Restart the editor, then run `tools/ue_mcp/build_checkpoints.py` to route the respawn key (R / gamepad Y) — task A3.
 - Paste the **tooltips and comment boxes** listed in ARCHITECTURE.md (the MCP tools can't write them).
 - Play-test **holding Left Shift** (the tools can't hold a key in Play).
 
