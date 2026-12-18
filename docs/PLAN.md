@@ -121,6 +121,14 @@ Do the items in this order, one at a time, with a check-in after each (CLAUDE.md
 | 12 | **Tutorial stretch** at the start teaching the spin ball (roll downhill, stand up to climb) | A new player learns the technique in 30 s |
 | 13 | **Rings with a purpose** (e.g. fill a boost meter, or count for the medal) | Collecting rings changes the result |
 
+### R. Routes and a boss (user idea, Dec 18: "multiple paths that lead maybe to a boss")
+Numbered R1–R3 so the numbers of groups D and E stay the same.
+| # | Task | Result you can test |
+|---|------|---------------------|
+| R1 | **Real route choice**: the course splits into 2–3 routes (ground, high route on springs / sky bridges, maybe a risky shortcut) that all meet again before the finish | Each run you pick a route; each one has its own risk and reward |
+| R2 | **Original boss arena** at the end: the race ends by beating the boss, not only by crossing the line, which gives the run a climax | The run ends in a boss fight |
+| R3 | **Boss beaten with the move set** (spin ball, bounces), e.g. hitting weak points you reach from ramps or springs. The boss is a new level actor that talks to the runner only through capability components and dispatchers (`OnBossDefeated` ends the race, like `BP_FinishLine.OnRunnerCrossed`). Original design, nothing copied from another game's bosses | Beat the boss with spin ball hits and the clock stops |
+
 ### D. Feel
 | # | Task | Result you can test |
 |---|------|---------------------|
