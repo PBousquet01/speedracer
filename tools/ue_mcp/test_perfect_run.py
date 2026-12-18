@@ -13,7 +13,7 @@
   bottom of the descent it lands on).
 - Report: finish time, speed every 100 m, boost pads hit or missed, every jump (take-off, flight, landing point vs
   the hill's descent from jumps.json, speed kept on landing), every sudden speed
-  loss (> 12 % in under 0.6 s) with its location, rings collected, worst distance from the racing line.
+  loss (> 12 % in under 0.6 s) with its location, every hazard hit, rings collected, worst distance from the racing line.
 The hook and the editor's background-CPU setting are always restored, even if the run fails.
 
 Run from tools/ue_mcp:  python test_perfect_run.py [timeout_seconds] [--ground]   (editor open on L_OpenWorld)
@@ -134,7 +134,9 @@ def main(pads):
     char = [a for a in must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],
             "actor_type": ref("/Script/Engine.Character")}), "char", show=0) if "UEDPIE" in a["refPath"]][0]
     cmc = must(ue.call("Actor", "get_components", {"actor": char, "component_type": ref("/Script/Engine.CharacterMovementComponent")}), "cmc", show=0)[0]
-    rc = [c for c in must(ue.call("Actor", "get_components", {"actor": char}), "comps", show=0) if "RingCollector" in c["refPath"]][0]
+    comps = must(ue.call("Actor", "get_components", {"actor": char}), "comps", show=0)
+    rc = [c for c in comps if "RingCollector" in c["refPath"]][0]
+    hr = [c for c in comps if "HitReceiver" in c["refPath"]][0]
     race = [a for a in must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],
             "actor_type": ref("/Game/Game/Core/BP_RaceGameState.BP_RaceGameState_C")}), "race", show=0) if "UEDPIE" in a["refPath"]][0]
     while not props(race, ["bIsRaceRunning"])["bIsRaceRunning"]:      # the runner is frozen during the countdown
@@ -153,7 +155,8 @@ def main(pads):
             v = p["Velocity"]
             speed = math.sqrt(sum(float(c) ** 2 for c in v.values()))
             s, off = along(l["x"], l["y"])
-            samples.append((time.time() - t0, s, speed, off, p["MovementMode"] == "MOVE_Falling", l["z"], l["x"], l["y"]))
+            hit = props(hr, ["bIsInvulnerable"])["bIsInvulnerable"]
+            samples.append((time.time() - t0, s, speed, off, p["MovementMode"] == "MOVE_Falling", l["z"], l["x"], l["y"], hit))
             if s >= LENGTH - 15:
                 break
             yaw = math.radians(facing_yaw(l["x"], l["y"], steer_target(s, l["x"], l["y"], speed, pads),
@@ -232,6 +235,13 @@ def report(samples, rings, pads):
         print(f"   route {r['name']} ({r['entry_s']} -> {r['descent_bottom_s']} m): {b - a:5.2f} s, highest point "
               f"{max(x[5] for x in flown) / 100:.0f} m (bridge {r['bridge']['z0'] / 100:.0f} -> {r['bridge']['z1'] / 100:.0f} m), "
               f"speed at the bottom {flown[-1][2]:.0f} cm/s")
+    print("\nhazard hits (AC_HitReceiver grace period starting):")
+    hits = [b for a, b in zip(samples, samples[1:]) if b[8] and not a[8]]
+    for h in hits:
+        print(f"   at {h[1]:5.0f} m, {h[3]:4.1f} m off the line, speed after {h[2]:5.0f} cm/s")
+    if not hits:
+        print("   none")
+
     print("\nsudden speed losses (> 12 % in under 0.6 s, on the ground):")
     found = 0
     for a in range(len(samples)):

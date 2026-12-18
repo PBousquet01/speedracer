@@ -17,9 +17,11 @@ BP_RunnerGameMode ──spawns──▶ BP_RunnerCharacter   (child of the templ
                                  │                                                         └─ calls MomentumMovement.SwitchMovementProfile(DA_MovementProfile_Rolling)
                                  ├─ SpinBallVisual : StaticMeshComponent (sphere, hidden, tag "SpinBallVisual")
                                  ├─ SpeedCamera : AC_SpeedCamera ── reads DA_SpeedCamera_Default ── drives CameraBoom length + FollowCamera FOV
-                                 └─ RingCollector : AC_RingCollector ── RingCount, OnRingCountChanged
+                                 ├─ RingCollector : AC_RingCollector ── RingCount, OnRingCountChanged
+                                 └─ HitReceiver : AC_HitReceiver ── slows the runner on a hit, OnHit
 
 World objects (Game/World) ── know only engine Character / AC_RingCollector ── BP_Spring, BP_BoostPad, BP_Ring, BP_FinishLine
+BP_HazardBase (BP_Hazard_Spikes, BP_Hazard_Boulder) ── know only ─▶ AC_HitReceiver (on the runner, reads DA_Hit_Default) ── OnHit
 
 Race (part 4): BP_RaceGameState ── listens to ─▶ BP_FinishLine.OnRunnerCrossed ── reads ─▶ DA_Race_OpenWorld (PDA_RaceConfig)
                  └─ dispatchers OnCountdownTick / OnRaceStarted / OnRaceFinished ─▶ BP_RunnerHUD ─▶ WBP_Countdown, WBP_Results
@@ -624,6 +626,89 @@ right (beyond the ridable side walls).
 dropped into the net, the runner is back 1.2 m from checkpoint 1. Perfect run still finishes (73.0 s on the race clock).
 *Seen once in ~6 runs: the "frozen during the countdown" check failed when Play took unusually long to start (1.2 s);
 it passed in every other run.*
+
+## Hazards and hits (part 4, tasks B7–B8)
+
+**Spike strips beside the racing line and boulders rolling across the lane. Touch one and you keep only half your
+speed, get hopped up a little, and can't be hit again for 1 s.** Nothing is lost or dropped: the penalty is time
+(original rule, no collectible scattering). Built by `tools/ue_mcp/build_hazards.py`; placed by `build_course.py`
+(`--hazards-only` for just these).
+
+| Asset | Path | Responsibility |
+|---|---|---|
+| `PDA_HitConfig` / `DA_Hit_Default` | `Game/World` / `Game/Data` | How much a hit costs. **Tune the penalty here.** |
+| `AC_HitReceiver` | `Game/World` | Capability component on the runner: "I can be hit". Slows its owner down, knocks it up, then ignores hits for a moment. Dispatcher `OnHit(Source)`. Same idea as `AC_RingCollector`. |
+| `BP_HazardBase` | `Game/World` | The rule shared by every hazard: when any of its components touches an actor carrying an `AC_HitReceiver`, call `ReceiveHit`. Has no shape of its own. |
+| `BP_Hazard_Spikes` | `Game/World` | Child of `BP_HazardBase`: a yellow warning plate (look only) with 2 staggered rows of 6 red spikes (6 m × 2 m). Static. |
+| `BP_Hazard_Boulder` | `Game/World` | Child of `BP_HazardBase`: a 2.6 m ball moved back and forth by the engine's `InterpToMovement` (`Travel`, ping-pong, 2.5 s per crossing). No graph, no Tick. |
+| `MI_Hazard_Spikes`, `MI_Hazard_Warning`, `MI_Hazard_Boulder` | `Game/Art/Materials` | Red glowing spikes, yellow plate, dark red-brown boulder (instances of `M_Prop`): danger reads at a glance. |
+
+Placement (`build_course.py`, `SPIKE_STRIPS` and `BOULDER_CROSSINGS_M`): 7 spike strips 7 m left or right of the
+racing line, lying on the slope, ≥ 40 m from boost pads and jump ramps, off the way to the high routes' springs and away from checkpoint
+respawns; 3 boulders (180 m, 1760 m, 3080 m) crossing 24 m of lane. The ring line in the centre stays clear of spikes:
+the risk is cutting corners or drifting wide; boulders cross the ring line and must be timed.
+
+**Why this design** (oral defense):
+- *Dependency Inversion*: hazards only know the `AC_HitReceiver` capability, never `BP_RunnerCharacter`. The receiver
+  only knows the engine `Character` (for `Launch Character`).
+- *Open/Closed* + *Liskov*: a new hazard is a new child of `BP_HazardBase` that only adds components and defaults
+  (spikes, boulder: zero graph). Every child keeps the parent's contract "touch me = one hit".
+- *Single Responsibility*: hazards detect, the receiver applies the penalty, the Data Asset holds the numbers, the
+  engine movement components move the boulder.
+- *Why the base listens to Actor Begin Overlap* instead of a `Trigger` box like the other world objects: each child
+  has a different shape (a row of spikes, a ball), so the hitting shape is the child's own meshes (collision preset
+  `OverlapAllDynamic`, *Generate Overlap Events* on). Still one function `HandleOverlap(OtherActor)`, like every
+  world object.
+- *Why a grace period*: a runner crossing a strip touches several spikes and leaves and re-enters overlaps; without it
+  one strip would cost the speed several times.
+- *Why the boulder doesn't spin*: a `RotatingMovement` on the same root throws `InterpToMovement` off its path, and a
+  plain-coloured ball shows no rotation anyway (KISS).
+- *Why each placed boulder has its own path*: `InterpToMovement` control points are offsets in **world** axes (engine
+  rule), so `build_course.py` writes each boulder's crossing into its `Travel` component. Placing one by hand: move
+  the actor to one side of the lane, then edit `Travel → Control Points` (the editor draws the path).
+
+### PDA_HitConfig — fields (category `Hit`)
+
+| Field | Unit | `DA_Hit_Default` | Tooltip text |
+|---|---|---|---|
+| `SpeedKeptFraction` | 0–1 | 0.5 | Share of the horizontal speed kept after a hit (0.5 = half). |
+| `KnockUpSpeedCmPerSec` | cm/s | 600 | Upward speed given by a hit: a small hop that shows you were hit. |
+| `InvulnerableSeconds` | s | 1.0 | After a hit, further hits are ignored for this long. |
+
+### AC_HitReceiver
+
+| Member | Kind | Category | Tooltip text |
+|---|---|---|---|
+| `HitConfig` | variable (`PDA_HitConfig`, default `DA_Hit_Default`) | `Hit` | How much a hit costs. Required. |
+| `bIsInvulnerable` | variable (bool) | `Hit` | True during the grace period after a hit: hits are ignored. |
+| `OnHit(Source)` | dispatcher | | The owner was just hit by Source. For feedback (HUD, sound, VFX); the receiver doesn't know who listens. |
+| `ReceiveHit(Source)` | function | | Called by hazards (and later enemies). Outside the grace period: slow the owner down, start the grace period, announce OnHit. |
+| `SlowDownOwner` | function | | Keep SpeedKeptFraction of the owner's horizontal speed and replace its vertical speed by a small hop. The owner must be a Character. |
+| `BeginInvulnerability` | function | | Start the grace period; a timer ends it after InvulnerableSeconds. |
+| `EndInvulnerability` | function | | End the grace period (called by BeginInvulnerability's timer). |
+
+**Comment boxes**: `ReceiveHit`, around the *Branch*: "One hit, then a short grace period: crossing a strip touches several spikes." `SlowDownOwner`, around *Launch Character*: "Both overrides on: the new velocity replaces the old one (kept share of the horizontal speed + a hop)." `BeginInvulnerability`, around *Set Timer by Event*: "Create Event → EndInvulnerability: no Tick needed."
+
+### BP_HazardBase and children
+
+| Member | Kind | Tooltip text |
+|---|---|---|
+| `BP_HazardBase.HandleOverlap(OtherActor)` | function | Actors carrying an AC_HitReceiver are hit by this hazard. |
+| `BP_Hazard_Spikes.Plate` | Static mesh | Warning plate under the spikes. Look only (no collision). |
+| `BP_Hazard_Spikes.Spike_R_C` | Static mesh (×12) | One spike. Overlaps pawns: touching it is a hit. |
+| `BP_Hazard_Boulder.Body` | Static mesh | The boulder. Overlaps pawns: touching it is a hit. |
+| `BP_Hazard_Boulder.Travel` | InterpToMovement | Moves the boulder back and forth across the lane. Control points are world-axis offsets, set per placed boulder. |
+
+**Comment box** in `BP_HazardBase`: `EventGraph`: "Any component of a child (spike, boulder) touching an actor starts this: children only add shapes, never graphs." `HandleOverlap`: "Only actors carrying an AC_HitReceiver react: no dependency on our runner class."
+
+**Tested** (`test_hazards.py`, 5/5): runner sent into spike strip 1 at 30 m/s → ≈ 10 m/s 0.25 s later (half, plus
+ground friction) and moving up; dropped back on the strip at once → no new hop; grace period over after 1 s; boulder 1
+moves ≈ 5 m in 0.5 s; touching it is a hit. `test_race.py` 8/8 (its checkpoint lookup now uses the exact label).
+`test_perfect_run.py` now lists every hazard hit. It finished in 92.1 s (one hit, on spike strip 1, which sat on the way
+to high route A's spring: moved to the other side) and later runs touch no hazard. **Known, older than the hazards:**
+when the autopilot hits jump 5's boost pad (1405 m), the runner flies ≈ 320 m instead of ≈ 160 m, then misses high
+route B's spring 1 and gets stuck at 2236 m. The same happens with every hazard removed from the level (checked: 1 run
+finished in 69.8 s, 1 stuck at 2236 m), so the perfect run only finishes when that pad is missed.
 
 ## Level design notes
 

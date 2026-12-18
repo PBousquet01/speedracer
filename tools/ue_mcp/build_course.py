@@ -96,6 +96,46 @@ def place_checkpoints():
     must(ue.call("Obj", "set_properties", {"instance": net, "values": json.dumps({"bIsSpatiallyLoaded": False})}), "net always loaded")
 
 
+SPIKES, BOULDER = "/Game/Game/World/BP_Hazard_Spikes", "/Game/Game/World/BP_Hazard_Boulder"
+# Spike strips (6 m x 2 m) beside the racing line, on either side: (course distance m, offset m, + = left).
+# The centre (ring line) stays clear; cutting a corner or drifting wide is the risk. Kept >= 40 m away from boost
+# pads and jump ramps (the autopilot aims at those) and away from the checkpoints' respawn spots.
+# Also off the way to the high routes' spring 1 (left of jumps 1 and 7).
+SPIKE_STRIPS = ((240, -7), (1350, -7), (1680, 7), (1840, -7), (2690, -7), (2960, 7), (3160, -7))
+# Boulders rolling back and forth across the lane on three long descents (course distance m).
+BOULDER_CROSSINGS_M, BOULDER_HALF_PATH_M, BOULDER_RADIUS_CM = (180, 1760, 3080), 12, 130
+
+
+def place_hazards():
+    """B7: spike strips lying on the slope beside the racing line, and boulders crossing the lane (their path, in world
+    axes, is written into each placed boulder's Travel component). Replaces older ones (labels Course_Hazard_*)."""
+    for a in must(ue.call("Scene", "find_actors", {"name": "Course_Hazard", "tag": "", "collision_channels": []}), "old", show=0) or []:
+        ue.call("Scene", "remove_from_scene", {"actor": a})
+    folder = "Course/Hazards"
+    for n, (s_m, offset_m) in enumerate(SPIKE_STRIPS, 1):
+        cx, cy, _, hd = at(s_m)
+        x, y = side(cx, cy, hd, offset_m)
+        h = math.radians(hd)
+        fx, fy = math.cos(h) * 100, math.sin(h) * 100
+        pitch = math.degrees(math.atan2(L.ground_z(x + fx, y + fy) - L.ground_z(x - fx, y - fy), 200))
+        L.place(SPIKES, f"Course_Hazard_Spikes_{n}", folder, (x, y, L.ground_z(x, y) - 5), (pitch, hd, 0), material=None)
+    for n, s_m in enumerate(BOULDER_CROSSINGS_M, 1):
+        cx, cy, _, hd = at(s_m)
+        start, end = side(cx, cy, hd, -BOULDER_HALF_PATH_M), side(cx, cy, hd, BOULDER_HALF_PATH_M)
+        path_ground = max(L.ground_z(*side(cx, cy, hd, d)) for d in range(-BOULDER_HALF_PATH_M, BOULDER_HALF_PATH_M + 1, 2))
+        b = L.place(BOULDER, f"Course_Hazard_Boulder_{n}", folder, (*start, path_ground + BOULDER_RADIUS_CM - 20), (0, hd, 0), material=None)
+        travel = must(ue.call("Actor", "get_components", {"actor": b, "component_type": ue.ref("/Script/Engine.InterpToMovementComponent")}), "travel", show=0)[0]
+        must(ue.call("Obj", "set_properties", {"instance": travel, "values": json.dumps({"ControlPoints": [
+            {"PositionControlPoint": {"X": 0, "Y": 0, "Z": 0}, "bPositionIsRelative": True},
+            {"PositionControlPoint": {"X": end[0] - start[0], "Y": end[1] - start[1], "Z": 0}, "bPositionIsRelative": True}]})}),
+            f"boulder {n} path", show=0)
+
+
+if "--hazards-only" in sys.argv:         # python build_course.py --hazards-only : add/move the hazards only
+    place_hazards()
+    must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
+    sys.exit()
+
 if "--checkpoints-only" in sys.argv:     # python build_course.py --checkpoints-only : add/move checkpoints and the net only
     place_checkpoints()
     must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
@@ -242,6 +282,7 @@ for k in range(10):
     ring(f"Course_FinishRing_{k}", "Course/Finish", x, y, L.ground_z(x, y) + 120)
 place_finish_line()
 place_checkpoints()
+place_hazards()
 
 # ---------------- player start on the summit pad, facing down the course
 ps = must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],

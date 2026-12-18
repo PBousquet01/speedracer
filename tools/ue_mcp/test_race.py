@@ -59,7 +59,8 @@ def main():
     places = {}
     for label in ("Course_Checkpoint_1", "Course_OutOfBounds"):
         found = must(ue.call("Scene", "find_actors", {"name": label, "tag": "", "collision_channels": []}), label, show=0)
-        places[label] = location(found[0])
+        exact = [a for a in found if json.loads(ue.call("Actor", "get_label", {"actor": a})[0])["returnValue"] == label]
+        places[label] = location(exact[0])      # the name search also finds e.g. Course_Checkpoint_1_MarkerL
     if json.loads(ue.call("Editor", "IsPIERunning", {})[0])["returnValue"]:
         ue.call("Editor", "StopPIE", {})
     ue.call("Editor", "StartPIE", {"options": {"WarmupSeconds": 0.5}})
