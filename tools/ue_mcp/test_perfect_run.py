@@ -135,6 +135,10 @@ def main(pads):
             "actor_type": ref("/Script/Engine.Character")}), "char", show=0) if "UEDPIE" in a["refPath"]][0]
     cmc = must(ue.call("Actor", "get_components", {"actor": char, "component_type": ref("/Script/Engine.CharacterMovementComponent")}), "cmc", show=0)[0]
     rc = [c for c in must(ue.call("Actor", "get_components", {"actor": char}), "comps", show=0) if "RingCollector" in c["refPath"]][0]
+    race = [a for a in must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],
+            "actor_type": ref("/Game/Game/Core/BP_RaceGameState.BP_RaceGameState_C")}), "race", show=0) if "UEDPIE" in a["refPath"]][0]
+    while not props(race, ["bIsRaceRunning"])["bIsRaceRunning"]:      # the runner is frozen during the countdown
+        time.sleep(0.05)
     t0 = time.time()
     try:
         while time.time() - t0 < TIMEOUT:
@@ -158,6 +162,10 @@ def main(pads):
                                                                    "y": l["y"] + math.sin(yaw) * 10000, "z": l["z"]}})
         try:
             rings = props(rc, ["RingCount"])["RingCount"]
+            time.sleep(0.3)
+            clock = props(race, ["bIsRaceFinished", "FinalTimeSeconds"])
+            rings = f"{rings}; race clock: " + (f"{clock['FinalTimeSeconds']:.2f} s (stopped by the finish line)"
+                                                if clock["bIsRaceFinished"] else "not stopped (finish line missed)")
         except Exception:
             rings = "?"
     finally:

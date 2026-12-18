@@ -99,7 +99,7 @@ Do the items in this order, one at a time, with a check-in after each (CLAUDE.md
 ### A. Core loop
 | # | Task | Result you can test |
 |---|------|---------------------|
-| 1 | **Race structure**: start countdown, timer, finish-line trigger that stops it, results screen (time, rings, medal) | Play: 3-2-1-GO, run the course, the finish line stops the clock and shows your result |
+| 1 | ✅ **Race structure**: start countdown, timer, finish-line trigger that stops it, results screen (time, rings, medal) — `build_race.py`, `BP_RaceGameState`, `BP_FinishLine`, `BP_RunnerHUD`, `WBP_Countdown`, `WBP_Results`, `DA_Race_OpenWorld` (gold 75 s / silver 90 s / bronze 110 s) | Play: 3-2-1-GO, run the course, the finish line stops the clock and shows your result; Restart reloads. `test_race.py` 4/4, perfect run 71.6 s on the race clock |
 | 2 | **HUD** `WBP_HUD`: timer, ring count (listens to `AC_RingCollector.OnRingCountChanged`), speed | The numbers update live while you run |
 | 3 | **Checkpoints + respawn**: out of bounds / stuck → last checkpoint; a restart-from-checkpoint input | Fall off the map → back at the last checkpoint |
 | 4 | **Pause menu**: resume / restart / quit | Escape pauses the race |

@@ -55,6 +55,24 @@ def place_pad(label, folder, x, y, yaw_deg):
     return L.place(BOOST, label, folder, (x, y, z), (pitch, yaw_deg, 0), PAD_SCALE, material=None)
 
 
+FINISH_LINE, FINISH_LINE_S_M = "/Game/Game/World/BP_FinishLine", LENGTH - 60   # under the finish gate
+
+
+def place_finish_line():
+    """BP_FinishLine under the finish gate, across the course. Always loaded (not streamed by World Partition):
+    BP_RaceGameState finds it at BeginPlay, 3 km away from the player start. Replaces an older one."""
+    for a in must(ue.call("Scene", "find_actors", {"name": "Course_FinishLine", "tag": "", "collision_channels": []}), "old", show=0) or []:
+        ue.call("Scene", "remove_from_scene", {"actor": a})
+    x, y, z, hd = at(FINISH_LINE_S_M)
+    line = L.place(FINISH_LINE, "Course_FinishLine", "Course/Finish", (x, y, L.ground_z(x, y)), (0, hd, 0), material=None)
+    must(ue.call("Obj", "set_properties", {"instance": line, "values": json.dumps({"bIsSpatiallyLoaded": False})}), "always loaded")
+
+
+if "--finish-only" in sys.argv:          # python build_course.py --finish-only : add/move the finish line, nothing else
+    place_finish_line()
+    must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
+    sys.exit()
+
 # ---------------- start: boost pad into the drop-in, start gate
 x, y, z, hd = at(8)
 place_pad("Course_Start_Boost", "Course/Start", x, y, hd)
@@ -180,7 +198,7 @@ while s < LENGTH - 40:
 x, y, z, hd = at(0.79 * LENGTH)
 place_pad("Course_Relaunch_Boost", "Course/Boosts", x, y, hd)
 
-# ---------------- finish: gate and a ring circle in the bowl
+# ---------------- finish: gate, finish line (stops the race clock) and a ring circle in the bowl
 x, y, z, hd = at(LENGTH - 60)
 L.arch("Course_FinishGate", "Course/Finish", x, y, hd, span=4400, height=1800, thickness=500)
 count["landmarks"] += 1
@@ -189,6 +207,7 @@ for k in range(10):
     a = math.radians(k * 36)
     x, y = fx + 1800 * math.cos(a), fy + 1800 * math.sin(a)
     ring(f"Course_FinishRing_{k}", "Course/Finish", x, y, L.ground_z(x, y) + 120)
+place_finish_line()
 
 # ---------------- player start on the summit pad, facing down the course
 ps = must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],

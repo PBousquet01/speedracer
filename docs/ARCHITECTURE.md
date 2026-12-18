@@ -19,7 +19,10 @@ BP_RunnerGameMode ──spawns──▶ BP_RunnerCharacter   (child of the templ
                                  ├─ SpeedCamera : AC_SpeedCamera ── reads DA_SpeedCamera_Default ── drives CameraBoom length + FollowCamera FOV
                                  └─ RingCollector : AC_RingCollector ── RingCount, OnRingCountChanged
 
-World objects (Game/World) ── know only engine Character / AC_RingCollector ── BP_Spring, BP_BoostPad, BP_Ring
+World objects (Game/World) ── know only engine Character / AC_RingCollector ── BP_Spring, BP_BoostPad, BP_Ring, BP_FinishLine
+
+Race (part 4): BP_RaceGameState ── listens to ─▶ BP_FinishLine.OnRunnerCrossed ── reads ─▶ DA_Race_OpenWorld (PDA_RaceConfig)
+                 └─ dispatchers OnCountdownTick / OnRaceStarted / OnRaceFinished ─▶ BP_RunnerHUD ─▶ WBP_Countdown, WBP_Results
 
 Input: IMC_Runner (added on possession) ─ IA_Spin (Left Shift / gamepad B) ─ Started ▶ SpinBallAbility.TryActivate, Completed ▶ SpinBallAbility.End
 ```
@@ -431,6 +434,115 @@ trees only below 22° of slope, forests in patches, nothing beyond 380 m from th
 
 **Tooltips to add** (MCP can't): `BP_Ring.Spin`: "Look only: slow turn so a ring reads as a pickup."
 
+## Race structure (part 4, task A1)
+
+Turns the course into a race: **3-2-1-GO, the clock runs, the finish line stops it, a results screen shows time,
+rings and medal, Restart reloads the level.** Built and rebuilt by `tools/ue_mcp/build_race.py` (graphs as data in
+the script); the finish line is placed by `build_course.py`.
+
+| Asset | Path | Responsibility |
+|---|---|---|
+| `PDA_RaceConfig` / `DA_Race_OpenWorld` | `Game/Core` / `Game/Data` | Countdown length and medal times of a course. **Tune the race here.** |
+| `BP_FinishLine` | `Game/World` | Trigger across the course (60 × 30 × 6 m). Any engine `Character` entering it → dispatcher `OnRunnerCrossed(Runner)`. Knows nothing about races (Observer pattern). Placed *always loaded* (not streamed by World Partition), so the race finds it at BeginPlay. |
+| `BP_RaceGameState` | `Game/Core` | The race rules: countdown → race → finished. Owns the clock. Announces every step through dispatchers. Project game state (set in `BP_RunnerGameMode`). |
+| `BP_RunnerHUD` | `Game/UI` | UI composition root (project HUD class). Listens to the race and creates / feeds the widgets. |
+| `WBP_Countdown`, `WBP_Results` | `Game/UI` | Dumb views: functions that display what they are given. No game logic. |
+
+**Why this split** (oral defense):
+- *Single Responsibility*: the finish line only detects, the game state only applies the rules, the HUD only decides
+  what is on screen, the widgets only draw.
+- *Dependency Inversion*: nothing knows `BP_RunnerCharacter`. The finish line depends on the engine `Character`; the
+  game state finds the runner through `Get Player Character` and its rings through the `AC_RingCollector` capability.
+- *Events flow up*: finish line → (dispatcher) → game state → (dispatchers) → HUD → widgets. Lower layers never call
+  higher ones: the game state has no idea a HUD exists.
+- *Open/Closed*: a new course gets its own `DA_Race_…` (medal times) and its own `BP_FinishLine`, zero graph change.
+- **Free roam**: a level without a `BP_FinishLine` (`L_Sandbox`) has no countdown and no freeze, so the sandbox tests
+  are unchanged.
+
+### PDA_RaceConfig — fields
+
+| Field | Unit | `DA_Race_OpenWorld` | Category | Tooltip text |
+|---|---|---|---|---|
+| `CountdownSeconds` | s (int) | 3 | `Race|Start` | Seconds counted down before GO. The runner is frozen meanwhile. |
+| `GoldTimeSeconds` | s | 75 | `Race|Medals` | Finish at or under this time for gold. (The autopilot's perfect run: ≈ 66–72 s.) |
+| `SilverTimeSeconds` | s | 90 | `Race|Medals` | Finish at or under this time for silver. |
+| `BronzeTimeSeconds` | s | 110 | `Race|Medals` | Finish at or under this time for bronze. Slower = no medal. |
+
+### BP_FinishLine
+
+| Member | Kind | Tooltip text |
+|---|---|---|
+| `Trigger` | Box component | The finish line: wide and tall so it can't be missed at full speed. |
+| `OnRunnerCrossed(Runner)` | dispatcher | A Character crossed the finish line. The race listens to it; the finish line doesn't know who listens. |
+| `HandleOverlap(OtherActor)` | function | Only engine Characters count: announce them through OnRunnerCrossed. |
+
+### BP_RaceGameState
+
+| Member | Kind | Category | Tooltip text |
+|---|---|---|---|
+| `RaceConfig` | variable (`PDA_RaceConfig`, default `DA_Race_OpenWorld`) | `Race` | Countdown length and medal times of this course. Required. |
+| `CountdownRemaining` | variable (int, s) | `Race|State` | Seconds left before GO. 0 once the race has started. |
+| `RaceStartTimeSeconds` | variable (float, s) | `Race|State` | Game time at GO. |
+| `FinalTimeSeconds` | variable (float, s) | `Race|State` | Race time when the finish line was crossed. 0 until then. |
+| `bIsRaceRunning` | variable | `Race|State` | True between GO and the finish line. |
+| `bIsRaceFinished` | variable | `Race|State` | True once the finish line has been crossed. |
+| `CountdownTimer` | variable (timer handle) | `Race|State` | The looping 1 s countdown timer, cleared at GO. |
+| `OnCountdownTick(SecondsLeft)` | dispatcher | | One second of the countdown has passed (3, 2, 1). |
+| `OnRaceStarted` | dispatcher | | GO: the clock runs and the runner can move. |
+| `OnRaceFinished(TimeSeconds, RingCount, Medal)` | dispatcher | | The finish line was crossed: final time, rings collected and medal won. |
+| `ListenToFinishLines → bFoundFinishLine` | function | | Binds FinishRace to every BP_FinishLine of the level. False = no finish line: free roam, no race. |
+| `BeginCountdown` | function | | Freezes the runner, announces the first second and starts the 1 s countdown timer. |
+| `TickCountdown` | function | | Called every second by the timer: announces the seconds left, or starts the race at 0. |
+| `StartRace` | function | | GO: notes the start time, releases the runner, announces OnRaceStarted. |
+| `FinishRace(Runner)` | function | | Bound to every finish line. Stops the clock (once), works out rings and medal, announces OnRaceFinished. |
+| `GetElapsedTimeSeconds → Seconds` | function (getter) | | Race time so far; the final time once finished; 0 before GO. |
+| `GetMedalForTime(TimeSeconds) → Medal` | function (getter) | | Gold / Silver / Bronze medal or No medal, from RaceConfig's medal times. |
+| `GetRingCount(Runner) → RingCount` | function (getter) | | Rings carried by the runner's AC_RingCollector; 0 if it has none. |
+| `SetRunnerFrozen(bFrozen)` | function | | Stops or restarts the player character's CharacterMovement tick (no input, no gravity while frozen). |
+| `RestartRace` | function | | Reloads the current level: a fresh race. Called by the Restart button (and later the pause menu). |
+| `EventBeginPlay` | event | | Listen to the finish lines; if there is one, start the countdown on the next frame. |
+
+**Comment boxes to add**
+- `EventGraph`: "No finish line = free roam (sandbox). The countdown starts one frame late so every listener (HUD) has bound in its own BeginPlay before the first OnCountdownTick."
+- `ListenToFinishLines`: around the loop: "Observer: the race subscribes to the finish lines; a finish line never knows the race."
+- `BeginCountdown`: around *Set Timer by Event*: "Create Event → TickCountdown: called every second until GO."
+- `FinishRace`: around the *Branch*: "Only the first crossing counts." Around *Call OnRaceFinished*: "Announce the result; the HUD decides how to show it."
+- `SetRunnerFrozen`: "Pausing the movement tick (rather than Disable Movement) survives the pawn's restart at the start of Play, which puts the movement mode back to Walking."
+
+### BP_RunnerHUD (UI composition root)
+
+| Member | Kind | Category | Tooltip text |
+|---|---|---|---|
+| `CountdownWidget` | variable (`WBP_Countdown`) | `UI` | The 3-2-1-GO widget, created when a race is found. |
+| `ListenToRace` | function | | If the game state is a BP_RaceGameState: create the countdown widget and bind the three race dispatchers. Otherwise (free roam) do nothing. |
+| `HandleCountdownTick(SecondsLeft)` | function | | Bound to OnCountdownTick: show the number. |
+| `HandleRaceStarted` | function | | Bound to OnRaceStarted: show GO!. |
+| `HandleRaceFinished(TimeSeconds, RingCount, Medal)` | function | | Bound to OnRaceFinished: results screen on, mouse cursor on, keyboard/mouse go to the menu. |
+
+**Comment box**: `ListenToRace`: "Create Event → Handle… functions: the HUD reacts to the race, the race never calls the HUD."
+
+### Widgets
+
+| Widget | Member | Tooltip text |
+|---|---|---|
+| `WBP_Countdown` | `GoDisplaySeconds` (float, s, 1.0, category `UI`) | How long GO! stays on screen. |
+| | `ShowSecondsLeft(SecondsLeft)` | Display a countdown number. |
+| | `ShowGo` | Display GO!, then remove the widget after GoDisplaySeconds. |
+| | `HideCountdown` | Remove the widget from the screen (called by ShowGo's timer). |
+| `WBP_Results` | `ShowResults(TimeSeconds, RingCount, Medal)` | Fill in the time (mm:ss.cc), rings and medal; put keyboard focus on Restart. |
+| | `RequestRestart` | Ask the race to restart (the widget doesn't know how). Called by the Restart button. |
+
+Layout (rebuilt by the script): `WBP_Countdown` = one 160 pt gold number at 30 % of the screen height. `WBP_Results` =
+centred dark panel: FINISH!, Time, Rings, Medal, a Restart button (Enter or click).
+
+**Tested** (`test_race.py`, 4/4): frozen during the countdown (lifted 2 m, stays in the air), free after GO (falls),
+the finish line stops the clock and the results screen shows (cursor on). `test_perfect_run.py` now waits for GO and
+reports the race clock: 71.6 s, stopped by the finish line. `check_all.py`: 0 (it now compiles the widgets too).
+
+**Known limits**: medals are text, not an enum (`E_Medal` would be cleaner, but the MCP tools can't create enums);
+the getters are not marked *Pure* (see *Known tool limitations*). The finish line is the only way to end a race: falling off
+the map is handled by checkpoints (task A3).
+
 ## Level design notes
 
 - A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round (corkscrew). That needs the track to follow a **spline**, and the runner to drift sideways with it. It's the natural next step after the test track, not done yet. The physics side of loops is proven by `TestLoop` (start inside it with `test_loop.py`).
@@ -448,5 +560,7 @@ All checks and tests are listed in [tools/ue_mcp/README.md](../tools/ue_mcp/READ
 - The Blueprint graph tools only recognise **English** node names, so the editor language must stay English.
 - **Blueprint Interfaces** can't be created or implemented through the tools, hence capability components (see CLAUDE.md, Dependency Inversion).
 - The tools can't press-and-hold keys in Play, so held inputs (spin ball on Shift) were tested through a temporary hook and must be checked by hand once.
+- **Pure** can't be set by the tools: every function is created with exec pins, getters included (`GetSpeedAlpha`, `GetElapsedTimeSeconds`…). Ticking *Pure* by hand later removes the exec pins of each call node, so the exec wire through it must be re-linked by hand.
+- No **custom events** from the graph DSL, and no **enums**: timers and dispatcher bindings use *Create Event* nodes bound to functions (`racekit.bind_create_event`), medals are text.
 
 

@@ -5,7 +5,7 @@ paths = json.loads(ue.call("Asset", "find_assets", {"folder_path": "/Game/Game",
 bad = 0
 for p in sorted(paths):
     name = p.split("/")[-1]
-    if not (name.startswith(("BP_", "AC_", "PDA_"))):
+    if not (name.startswith(("BP_", "AC_", "PDA_", "WBP_"))):
         continue
     text, err = ue.call("BP", "compile_blueprint", {"blueprint": ref(f"{p}.{name}"), "warnings_as_errors": True})
     print(f"{'FAIL' if err else 'ok  '} {p}" + (f"  -> {text[:300]}" if err else ""))

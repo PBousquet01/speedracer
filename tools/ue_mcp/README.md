@@ -10,6 +10,7 @@ Run everything from this folder: `python <script>.py`.
 | `ue.py` | Minimal MCP client. CLI: `python ue.py toolsets`, `tools BP`, `sig BP <tool>`, `call <toolset> <tool> '<json>'`. In code: `ue.call(...)`, `ue.must(...)`, `ue.ref(path)`. |
 | `dsl.py` | `dsl.write(graph, code)`: clear a Blueprint graph and write it from the DSL. |
 | `worldkit.py` | Helpers to build trigger actors (component + `HandleOverlap` wiring). |
+| `racekit.py` | Helpers for `build_race.py`: idempotent Blueprints / components / variables / functions / dispatchers, and `bind_create_event(s)`, which plugs a *Create Event* node into a timer or a *Bind Event to …* node and points it at a function (the DSL can't draw delegate wires). |
 | `nodes.py <graph>` | Lists the nodes of a graph and their links (quick review). |
 | `find.py <graph> <filter…>` | Finds node type ids (e.g. `find.py ...:EventGraph LaunchCharacter`). |
 | `capture_view.py <out.png> [x y z pitch yaw]` | Saves a viewport image (current camera, or the given pose; `0 0 250000 -90 0` = whole map from above). |
@@ -18,7 +19,8 @@ Run everything from this folder: `python <script>.py`.
 ## Checks and tests
 | Script | What it checks |
 |---|---|
-| `check_all.py` | Compiles every Blueprint in `/Game/Game` with warnings as errors. Should print `0`. |
+| `check_all.py` | Compiles every Blueprint and widget in `/Game/Game` with warnings as errors. Should print `0`. |
+| `test_race.py` | `L_OpenWorld`: countdown freezes the runner, GO releases it, the finish line stops the clock and shows the results (4 checks). |
 | `test_slope.py` | (L_Sandbox) Same start speed on flat ground / downhill / uphill (20° ramp). |
 | `test_coast.py [speed]` | (L_Sandbox) Coasting deceleration on flat ground with no input. |
 | `test_loop.py [speed]` | (L_Sandbox) Trajectory from the bottom of `TestLoop` (3000 = falls off, 4500 = full loop). |
@@ -32,7 +34,7 @@ Run everything from this folder: `python <script>.py`.
 | `test_course_vs_sim.py [seconds]` | `L_OpenWorld`: same autopilot run, printing the game speed next to the simulated speed at the same distance. With `debug_hold_forward.py on` = "always run"; with `debug_auto_roll.py on` = skilled player (rolls while descending, stands up while climbing). Switch the hook `off` afterwards. |
 | `analyze_course_log.py <from_m> <to_m>` | Prints the per-frame log of the last Play run between two course distances (needs `debug_surface_log.py on` during the run). |
 | `plan_crest_jumps.py` | Plans one launch-ramp jump per hill of `course.py` (ramp position, aim, `LaunchAngleDeg`, `LaunchSpeed`): flight >= 4 m above the terrain until the top, landing on the far descent, < 8 m from the racing line, softest landing first. Writes `art/heightmaps/jumps.json` (read by `build_course.py`). ~10 min. |
-| `test_perfect_run.py [timeout_s] [--ground]` | `L_OpenWorld`: plays the whole course with the skilled technique (switches `debug_auto_roll` on and off itself) and an autopilot that aims at each boost pad and follows each ramp's axis; takes the high routes (aims at spring 1, then holds the route's axis; `--ground` ignores them to compare); reports finish time, speed every 100 m, pads hit / missed, every jump (lands on the descent or not, speed kept) and sudden speed losses on the ground. With `debug_surface_log.py on` the per-frame log can be read afterwards. |
+| `test_perfect_run.py [timeout_s] [--ground]` | `L_OpenWorld`: waits for GO, then plays the whole course with the skilled technique (switches `debug_auto_roll` on and off itself) and an autopilot that aims at each boost pad and follows each ramp's axis; takes the high routes (aims at spring 1, then holds the route's axis; `--ground` ignores them to compare); reports finish time (and the race clock stopped by `BP_FinishLine`), speed every 100 m, pads hit / missed, every jump (lands on the descent or not, speed kept) and sudden speed losses on the ground. With `debug_surface_log.py on` the per-frame log can be read afterwards. |
 | `plan_high_routes.py` | Plans the high routes (spring 1 beside a jump's pad → slab with spring 2 → sky bridge → exact drop onto the descent of the second hill), straight lines beside the course, with the same flight model as `plan_crest_jumps.py`: every landing works with the stick held or released, no flight hits a slab side or the terrain, the bridge stays ≥ 10 m above the ground and away from the hill jumps' flights. Writes `art/heightmaps/high_routes.json` (read by `build_course.py` and `test_perfect_run.py`). ~5 min. |
 | `plan_big_jump.py <s0> <length> <rise> <speed> <launch_deg> [aim_s]` | Plans a launch ramp: flight length, apex, landing point on the course and drift from the racing line. |
 | `check_terrain_import.py [scale]` | Traces the landscape along the course and compares with the designed heights (should be within a few cm). |
@@ -46,6 +48,8 @@ Run everything from this folder: `python <script>.py`.
 |---|---|
 | `levelkit.py` | Terrain height read from the heightmap (`ground_z`, from `H_Course.png`) + parametric pieces: `ramp` (curved kicker), `quarter_pipe`, `half_pipe`, `pillar`, `arch`, `platform`, `box`. |
 | `build_course.py` | Dresses the course from `art/heightmaps/course.json` and `jumps.json`: start boost, cliff ramp and gate, one jump per hill (curved ramp + `BP_LaunchRamp` at the lip + small boost pad pitched to the slope + ring arc), a ring every 25 m on the racing line (not inside jumps), a landmark tower beside each big climb, a relaunch boost, finish gate and ring circle, player start on the summit, and the high routes (`Course/HighRoutes/RouteX`: tilted springs, slab, bridge slabs, bridge boost pad, drop trigger, ring arcs). To change the jumps: re-run `plan_crest_jumps.py`, then `clear_old_dressing.py` + `build_course.py`. |
+| `build_course.py --finish-only` | Adds or moves only `Course_FinishLine` (`BP_FinishLine`, always loaded), without rebuilding the course. |
+| `build_race.py [steps]` | Race structure (part 4, A1): `PDA_RaceConfig` + `DA_Race_OpenWorld`, `BP_FinishLine`, `BP_RaceGameState`, `WBP_Countdown`, `WBP_Results`, `BP_RunnerHUD`, game mode classes. Safe to re-run (graphs rewritten, widgets and HUD rebuilt). Details in the script's docstring. |
 | `build_launch_ramp.py` | Creates `BP_LaunchRamp` (trigger + aim arrow + `LaunchSpeed` / `LaunchAngleDeg`, `HandleOverlap` graph). |
 | `clear_old_dressing.py` | Deletes everything built by the level scripts (labels `Course_*` and older prefixes, rings, springs, boost pads). Run it before `build_course.py` to rebuild. |
 | `delete_landscape.py` | Deletes the landscape and its World Partition pieces (before re-creating it from a heightmap). |
