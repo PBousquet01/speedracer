@@ -20,6 +20,7 @@ Run everything from this folder: `python <script>.py`.
 | Script | What it checks |
 |---|---|
 | `check_all.py` | Compiles every Blueprint and widget in `/Game/Game` with warnings as errors. Should print `0`. |
+| `test_loop_course.py` | `L_OpenWorld` (part 4, C10): the runner, sent at 30 m/s over the loop's boost pad with no stick, climbs over the top of the corkscrew held to the band, and lands on the exit lane still fast (2 checks). |
 | `test_enemies.py` | `L_OpenWorld` (part 4, B9): landing on a bug beats it and bounces the runner, touching one standing up is a hit, rolling sets `AC_AttackState`, rolling into a bug beats it (4 checks). Switches `debug_auto_roll` on and off itself. |
 | `test_hazards.py` | `L_OpenWorld` (part 4, B7–B8): a spike strip costs about half the speed and hops the runner up, a second touch during the grace period is ignored, the grace period ends after `InvulnerableSeconds`, a boulder moves by itself and touching it is a hit (5 checks). |
 | `test_race.py` | `L_OpenWorld`: countdown freezes the runner, GO releases it, the HUD clock / speed / ring counter update, checkpoint 1 is recorded (HUD message), the out-of-bounds net respawns the runner there, the finish line stops the clock and shows the results (8 checks). |
@@ -54,6 +55,8 @@ Run everything from this folder: `python <script>.py`.
 | `build_course.py --checkpoints-only` | Adds or moves only the 5 checkpoints (with marker towers) and the out-of-bounds net. |
 | `build_hazards.py` | Hazards (part 4, B7–B8): `PDA_HitConfig` + `DA_Hit_Default`, `AC_HitReceiver` (+ the runner's `HitReceiver` component), `BP_HazardBase` and its children `BP_Hazard_Spikes` / `BP_Hazard_Boulder`, materials `MI_Hazard_*`. Safe to re-run. |
 | `build_enemies.py` | Enemies (part 4, B9), after `build_hazards.py`: `AC_AttackState` (+ the runner's `AttackState` component, + `BP_Ability_SpinBall.SetOwnerAttacking` called from its `OnActivated` / `OnEnded`), `PDA_EnemyConfig` + `DA_Enemy_Thornbug`, `BP_Enemy_Thornbug`, materials `MI_Enemy_*`. Safe to re-run. |
+| `build_course.py --loop-only` | Adds or moves only the corkscrew loop (part 4, C10) at 3140 m, its boost pad and ring trail (labels `Course_Loop*`, outliner folder `Course/Loop`). Geometry from `levelkit.corkscrew`. |
+| `build_steep_input.py` | Part 4, C10: `AC_SurfaceAlignment.IsOnSteepSurface` and the runner's `Move` override (stick ignored on steep ground). Safe to re-run. |
 | `build_course.py --enemies-only` | Adds or moves only the 5 thornbugs (labels `Course_Enemy_*`). |
 | `build_course.py --hazards-only` | Adds or moves only the hazards (7 spike strips beside the racing line, 3 boulders crossing the lane; labels `Course_Hazard_*`). |
 | `build_course.py --finish-only` | Adds or moves only `Course_FinishLine` (`BP_FinishLine`, always loaded), without rebuilding the course. |

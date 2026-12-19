@@ -139,3 +139,46 @@ def arch(label, folder, x, y, yaw, span=3000, height=2500, thickness=500):
 def platform(label, folder, x, y, z, size=1200, thickness=100):
     box(label, folder, (x, y, z - thickness / 2), (size, size, thickness))
 
+
+
+def _rotator(x_axis, z_axis):
+    """UE rotator (pitch, yaw, roll in degrees) whose forward axis is x_axis and up axis is z_axis (unit, orthogonal)."""
+    y_axis = np.cross(z_axis, x_axis)
+    pitch = math.degrees(math.asin(max(-1.0, min(1.0, x_axis[2]))))
+    yaw = math.degrees(math.atan2(x_axis[1], x_axis[0]))
+    roll = math.degrees(math.atan2(-y_axis[2], z_axis[2]))
+    return pitch, yaw, roll
+
+
+def corkscrew(label, folder, x, y, z, heading, radius=1000, width=800, shift=1600, segments=72, thickness=60,
+              material=MAT_RAMP):
+    """Loop that drifts sideways: a band on the inside of a cylinder whose axis is horizontal, following a helix that
+    starts tangent to the ground at (x, y, z) heading `heading` and ends one turn later `shift` cm to the LEFT, at the
+    same height and heading. A flat loop would block its own entrance; this one doesn't, and a runner on the ground
+    between its entry and exit simply passes under it. A runner held to the surface (AC_SurfaceAlignment) follows a
+    helix by itself on a cylinder, so entering along `heading` is all it takes.
+    Returns the helix points (x, y, z, inward normal) every segment, for ring trails."""
+    alpha = math.atan2(shift, 2 * math.pi * radius)          # the helix leaves the loop's forward axis by alpha
+    h = math.radians(heading) - alpha
+    F = np.array([math.cos(h), math.sin(h), 0.0])           # forward axis of the cylinder's cross-section
+    S = np.array([-math.sin(h), math.cos(h), 0.0])          # cylinder axis (to the left)
+    U = np.array([0.0, 0.0, 1.0])
+    base = np.array([x, y, z])
+    step = 2 * math.pi / segments
+    seg_len = math.hypot(2 * math.pi * (radius + thickness / 2), shift) / segments * 1.04   # 4 % overlap hides seams
+    points = []
+    for i in range(segments + 1):
+        t = i * step
+        p = base + radius * math.sin(t) * F + radius * (1 - math.cos(t)) * U + shift * t / (2 * math.pi) * S
+        n = -math.sin(t) * F + math.cos(t) * U                                     # into the loop (floor up at t = 0)
+        points.append((*p, n))
+        if i == segments:
+            break
+        tm = t + step / 2                                                          # segment centre
+        pm = base + radius * math.sin(tm) * F + radius * (1 - math.cos(tm)) * U + shift * tm / (2 * math.pi) * S
+        tangent = radius * math.cos(tm) * F + radius * math.sin(tm) * U + shift / (2 * math.pi) * S
+        tangent /= np.linalg.norm(tangent)
+        nm = -math.sin(tm) * F + math.cos(tm) * U
+        centre = pm - nm * thickness / 2                                           # top face on the helix
+        box(f"{label}_{i:02d}", folder, tuple(centre), (seg_len, width, thickness), *_rotator(tangent, nm), material=material)
+    return points

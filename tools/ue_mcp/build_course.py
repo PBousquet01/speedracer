@@ -157,8 +157,37 @@ def place_enemies():
         set_back_and_forth(bug, start, end)
 
 
+# C10: an optional corkscrew loop on the straight finish stretch. Its entry lane is LOOP_LANE_M right of the ring line,
+# it drifts LOOP_SHIFT_CM to the left over one turn and lands on the same heading left of the line; a runner on the
+# line passes underneath (8 m gap). A boost pad on the entry lane makes sure you arrive fast enough to go round.
+LOOP_S_M, LOOP_LANE_M, LOOP_RADIUS_CM, LOOP_WIDTH_CM, LOOP_SHIFT_CM = 3140, -8, 1000, 800, 1600
+LOOP_PAD_BEFORE_M, LOOP_BOOST_SPEED, LOOP_RING_EVERY = 15, 7000.0, 6       # a ring every 6 of the 72 segments
+
+
+def place_loop():
+    """Corkscrew (levelkit.corkscrew), its boost pad and a ring trail 1.2 m above the band. Replaces older ones
+    (labels Course_Loop*)."""
+    for a in must(ue.call("Scene", "find_actors", {"name": "Course_Loop", "tag": "", "collision_channels": []}), "old", show=0) or []:
+        ue.call("Scene", "remove_from_scene", {"actor": a})
+    folder = "Course/Loop"
+    cx, cy, _, hd = at(LOOP_S_M)
+    x, y = side(cx, cy, hd, LOOP_LANE_M)
+    pts = L.corkscrew("Course_Loop", folder, x, y, L.ground_z(x, y), hd, LOOP_RADIUS_CM, LOOP_WIDTH_CM, LOOP_SHIFT_CM)
+    h = math.radians(hd)
+    pad = place_pad("Course_Loop_Boost", folder, x - math.cos(h) * LOOP_PAD_BEFORE_M * 100, y - math.sin(h) * LOOP_PAD_BEFORE_M * 100, hd)
+    must(ue.call("Obj", "set_properties", {"instance": pad, "values": json.dumps({"BoostSpeed": LOOP_BOOST_SPEED})}), "loop pad", show=0)
+    for k in range(LOOP_RING_EVERY, len(pts) - 1, LOOP_RING_EVERY):
+        px, py, pz, n = pts[k]
+        ring(f"Course_LoopRing_{k}", folder, px + n[0] * 120, py + n[1] * 120, pz + n[2] * 120)
+
+
 if "--hazards-only" in sys.argv:         # python build_course.py --hazards-only : add/move the hazards only
     place_hazards()
+    must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
+    sys.exit()
+
+if "--loop-only" in sys.argv:            # python build_course.py --loop-only : add/move the corkscrew loop only
+    place_loop()
     must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
     sys.exit()
 
@@ -316,6 +345,7 @@ place_finish_line()
 place_checkpoints()
 place_hazards()
 place_enemies()
+place_loop()
 
 # ---------------- player start on the summit pad, facing down the course
 ps = must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],

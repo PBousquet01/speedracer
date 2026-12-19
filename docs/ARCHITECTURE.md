@@ -822,9 +822,57 @@ descent → `AC_AttackState` on; rolling into bug 1 → gone, bounced up. The te
 bug 5 at 3120 m), one hit on spike strip 4 (1840 m) 35 m after bug 3, while landing 4.5 m off the line. That pairing is
 a fair risk for a player who rolls through bug 3 off-centre; move bug 3 or strip 4 if play-testing finds it mean.
 
+## Loop on the course (part 4, task C10)
+
+**A 20 m corkscrew loop on the straight finish stretch (3140 m), 8 m right of the ring line. Hit its boost pad and the
+loop carries you round on momentum, over the top, and puts you down 16 m to the left, on the other side of the line.
+Stay on the line and you pass underneath it.** Geometry from `levelkit.corkscrew`, placed by `build_course.py`
+(`--loop-only` for just the loop).
+
+**Why a corkscrew:** a flat loop's way down sits on its own way in (the runner stops dead against it, seen in task 5).
+This band follows a helix: one turn, drifting `LOOP_SHIFT_CM` (16 m) sideways. On a cylinder, a runner held to the
+surface follows a helix by itself, so entering straight is enough. 72 segments (5° each): with 36 the joints are visible.
+
+| `build_course.py` constant | Value | Meaning |
+|---|---|---|
+| `LOOP_S_M` / `LOOP_LANE_M` | 3140 / −8 | Where the loop starts on the course, and its entry lane (m from the ring line, + = left). |
+| `LOOP_RADIUS_CM` / `LOOP_WIDTH_CM` / `LOOP_SHIFT_CM` | 1000 / 800 / 1600 | Loop size, band width, sideways drift over the turn. |
+| `LOOP_PAD_BEFORE_M` / `LOOP_BOOST_SPEED` | 15 / 7000 | The loop's own boost pad (a `BP_BoostPad` with `BoostSpeed` 7000 cm/s): the speed that carries the runner round. |
+
+### Momentum only on steep ground
+
+**Problem found:** the template's `Move` turns the stick into a world-horizontal direction (camera yaw). On a wall or a
+ceiling that direction is wrong, and holding the stick pulled the runner off the band at ≈ 80°: it flew 70 m up. With
+no stick it rode the loop every time. **Rule chosen:** on steep ground (tilted more than `SteepSurfaceAngle`, 50°) the
+stick does nothing; the runner keeps the speed it brought, as in the genre. Same angle as "too slow on a wall → fall
+off", so one number in `DA_SurfaceAlignmentProfile` sets both.
+
+| Member | Kind | Tooltip text |
+|---|---|---|
+| `AC_SurfaceAlignment.IsOnSteepSurface → bSteep` | function | True on the ground when the floor is tilted more than SteepSurfaceAngle (walls, loops, ceilings). The stick is ignored there. |
+| `BP_RunnerCharacter` `Event Move` | override of the template's `Move` | Stick → movement, except on steep ground where the runner rides on momentum. |
+
+**Comment boxes**: `IsOnSteepSurface`: "Gravity points into the floor (this component sets it), so its tilt is the
+floor's tilt." `Event Move`: "Loops and walls: momentum only. A horizontal stick would pull the runner off the surface."
+Around the two `Add Movement Input`: "Same as the template's Move. The MCP tools can't place a Parent call in an
+event override, so these two lines are repeated here (Liskov: same inputs, same effect on flat ground)."
+
+**Design (oral defense):** the rule "is this ground steep?" belongs to the component that already knows the surface
+(`AC_SurfaceAlignment`, Single Responsibility); the character only routes input and asks it (`Get Component by
+Class`, no cast to a concrete class). Tuning stays in the profile Data Asset.
+
+**Tested** (`test_loop_course.py`, 2/2 twice): sent at 30 m/s, no stick, over the loop's pad (→ 70 m/s): it climbs to
+19.1 m of the 20 m loop, walking the whole way up, and is back down 15 m to the left (exit lane 16 m) at ≈ 28 m/s.
+The test drives with no stick: a script can't hold the real stick (the debug hooks push along the actor's facing, which
+tilts above the band on the climb and is not what a player's camera-based stick does). `check_all.py` 0,
+`test_race.py` 8/8, `test_hazards.py` 5/5, `test_enemies.py` 4/4. The perfect run stays on the ring line and passes
+under the loop (its pad is not an autopilot target).
+`test_perfect_run.py` with the loop in place: finishes, race clock 64.2 s, no sudden speed loss near the loop (same
+spike-strip-4 hit at 1837 m as in B9).
+
 ## Level design notes
 
-- A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round (corkscrew). That needs the track to follow a **spline**, and the runner to drift sideways with it. It's the natural next step after the test track, not done yet. The physics side of loops is proven by `TestLoop` (start inside it with `test_loop.py`).
+- A loop built as a flat circle **blocks its own entrance**: the descending side sits on the approach path (seen in the task 5 test: the runner stopped dead at X ≈ 527 on the runway). Real loops shift sideways as they go round: done in part 4, task C10 (corkscrew on the course). The physics side of loops is proven by `TestLoop` (start inside it with `test_loop.py`).
 - Wall running needs a **curved** transition from the floor (quarter-pipe). A 90° corner is just a wall.
 
 ## Test scripts (`tools/ue_mcp/`)

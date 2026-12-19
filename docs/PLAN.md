@@ -116,7 +116,7 @@ Do the items in this order, one at a time, with a check-in after each (CLAUDE.md
 ### C. Show the built mechanics
 | # | Task | Result you can test |
 |---|------|---------------------|
-| 10 | **Loops / wall / ceiling running on the course** (`AC_SurfaceAlignment` works, only in the sandbox; = WOW task 3) | A loop on the course |
+| 10 | ✅ **Loops / wall / ceiling running on the course**: a 20 m corkscrew on the finish stretch (3140 m) with its own boost pad; on steep ground the stick is ignored (momentum only) — `build_course.py --loop-only`, `build_steep_input.py` | A loop on the course. `test_loop_course.py` 2/2 |
 | 11 | **Quarter / half-pipes** (`levelkit`; = WOW task 5) | A half-pipe section to ride |
 | 12 | **Tutorial stretch** at the start teaching the spin ball (roll downhill, stand up to climb) | A new player learns the technique in 30 s |
 | 13 | **Rings with a purpose** (e.g. fill a boost meter, or count for the medal) | Collecting rings changes the result |

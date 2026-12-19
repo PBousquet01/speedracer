@@ -85,6 +85,9 @@ def find_pads():
         label = json.loads(ue.call("Actor", "get_label", {"actor": a})[0])["returnValue"]
         if "HighRoute" in label:
             continue                     # on a high route's bridge: the route's axis already runs over it
+        if "Loop" in label:
+            continue                     # the corkscrew's pad: the autopilot steers by yaw, meaningless upside down
+                                         # (test_loop_course.py covers the loop)
         tr = json.loads(ue.call("Actor", "get_actor_transform", {"actor": a})[0])["returnValue"]
         x, y = tr["location"]["x"], tr["location"]["y"]
         n = int(label.split("_")[1][4:]) if label.startswith("Course_Jump") else None
