@@ -1,4 +1,4 @@
-﻿"""Plan one launch-ramp jump over every hill of the course (tools/terrain/course.py), so the runner clears the hill
+"""Plan one launch-ramp jump over every hill of the course (tools/terrain/course.py), so the runner clears the hill
 and lands on its FAR DESCENT, keeping its speed.
 
 Each jump = a curved ramp in the valley before the hill + a BP_LaunchRamp trigger at its lip that sets the
@@ -11,7 +11,11 @@ launch angle and launch speed. A jump is valid when:
   - the flight stays >= MIN_CLEARANCE_CM above the terrain until it passes the hill top,
   - it lands between the hill top and the bottom of the descent, whether the stick is held in the air (air control
     pushes the runner further) or released,
-  - the landing point is < MAX_OFFLINE_M from the racing line.
+  - the landing point is < MAX_OFFLINE_M from the racing line,
+  - the boost pad PAD_BEFORE_RAMP_CM before the ramp lies on near-flat ground (<= MAX_PAD_PITCH_DEG): BP_BoostPad
+    keeps the vertical speed, so a pad on a steep climb throws the runner into the air and it flies over the ramp
+    and its launch trigger (jump 5 used to do that: 320 m flights instead of 190 m),
+  - it lands early enough to leave the next hill a ramp start whose pad is on near-flat ground (+ LANDING_RUNOUT_M).
 Among valid jumps the best is the softest landing (flight angle closest to the descent's slope), launched at a
 speed close to what a good player already has there, with a moderate apex.
 
@@ -44,6 +48,8 @@ ANGLES = range(8, 36, 1)                     # degrees
 PREFERRED_SPEED = 6000.0       # what the boost pad before each ramp guarantees
 LANDING_RUNOUT_M = 60         # ground after a landing before the next ramp may start (time to settle and aim at the pad)
 CAPSULE_CM = 100               # runner centre above its feet: the flight "lands" when the feet touch the ground
+PAD_BEFORE_RAMP_CM = 1500      # the jump's boost pad lies this far before the ramp start, on its axis (build_course.py)
+MAX_PAD_PITCH_DEG = 5.0        # steepest ground under that pad (degrees, up or down)
 
 
 def at(s_m):
@@ -68,6 +74,25 @@ def hill_shape(c):
     while j + 1 < len(Z) and Z[j + 1] < Z[j] and S[j + 1] - S[i] < 200:
         j += 1
     return S[k], S[i], S[j]
+
+
+def pad_pitch_deg(s0, yaw):
+    """Slope (degrees, + = uphill) under the boost pad of a ramp starting at s0 along yaw (radians), measured
+    like build_course.place_pad does (1 m before and after the pad, along its axis)."""
+    x0, y0 = at(s0)
+    px, py = x0 - math.cos(yaw) * PAD_BEFORE_RAMP_CM, y0 - math.sin(yaw) * PAD_BEFORE_RAMP_CM
+    fx, fy = math.cos(yaw) * 100, math.sin(yaw) * 100
+    return math.degrees(math.atan2(L.ground_z(px + fx, py + fy) - L.ground_z(px - fx, py - fy), 200))
+
+
+def latest_flat_ramp_start(c):
+    """Last course distance (m) where the hill at fraction c can start its ramp with the pad on near-flat ground,
+    estimated along the racing line (plan_hill then checks the real pad, along the ramp's own axis)."""
+    valley, top, _ = hill_shape(c)
+    starts = [s for s in np.arange(valley - 40, top - 35, 5.0)
+              if abs(math.degrees(math.atan2(np.interp(s - PAD_BEFORE_RAMP_CM / 100 + 1, S, Z)
+                                             - np.interp(s - PAD_BEFORE_RAMP_CM / 100 - 1, S, Z), 200))) <= MAX_PAD_PITCH_DEG]
+    return float(max(starts)) if starts else top
 
 
 def ramp_lip(s0, aim_s, angle):
@@ -108,12 +133,17 @@ def fly(lip, yaw, angle, speed, top_s, air_accel):
     return None
 
 
-def plan_hill(c, earliest_s0):
-    """Best jump over the hill centred at fraction c of the course, with its ramp starting after earliest_s0."""
+def plan_hill(c, earliest_s0, latest_land_s):
+    """Best jump over the hill centred at fraction c of the course, with its ramp starting after earliest_s0 and
+    its landing (stick held or released) before latest_land_s."""
     valley, top, bottom = hill_shape(c)
     best = None
     for s0 in np.arange(max(valley - 40, earliest_s0), top - 35, 5.0):   # ramp in the valley / at the foot of the climb
         for aim_s in np.arange(top + 20, bottom, 20.0):          # yaw: towards a point of the descent
+            x0, y0 = at(s0)
+            ax, ay = at(aim_s)
+            if abs(pad_pitch_deg(s0, math.atan2(ay - y0, ax - x0))) > MAX_PAD_PITCH_DEG:
+                continue                                         # the pad would throw the runner over the ramp
             for angle in ANGLES:
                 lip, yaw, rise = ramp_lip(s0, aim_s, angle)
                 if not 100 <= rise <= 600:
@@ -135,7 +165,7 @@ def plan_hill(c, earliest_s0):
                         continue
                     x, y, _, _, impact, t = held
                     s_land, off = nearest(x, y)
-                    if s_land >= bottom - 10 or off > MAX_OFFLINE_M:
+                    if s_land >= min(bottom - 10, latest_land_s) or off > MAX_OFFLINE_M:
                         continue
                     # a hard landing costs speed (only LandingSpeedRetention is kept): softness counts double
                     score = 2 * impact + abs(speed - PREFERRED_SPEED) / 250 + apex / 500 + off / 2
@@ -152,8 +182,9 @@ def plan_hill(c, earliest_s0):
 
 if __name__ == "__main__":
     jumps, earliest = [], 0.0
-    for c, w, h in C.HILLS:
-        j = plan_hill(c, earliest)
+    for n, (c, w, h) in enumerate(C.HILLS):
+        nxt = latest_flat_ramp_start(C.HILLS[n + 1][0]) - LANDING_RUNOUT_M if n + 1 < len(C.HILLS) else LENGTH
+        j = plan_hill(c, earliest, nxt)
         if j is None:
             print(f"hill at {c * LENGTH:5.0f} m: NO valid jump found")
             continue

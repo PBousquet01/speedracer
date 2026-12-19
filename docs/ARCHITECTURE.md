@@ -342,7 +342,7 @@ Play-test feedback: jumps must clearly clear the hills and land on the slope goi
 | Piece | Where | What it does |
 |---|---|---|
 | `BP_LaunchRamp` | `Game/World` (see *World objects*) | Invisible trigger at a ramp's lip: exact take-off (`LaunchSpeed`, `LaunchAngleDeg` along the actor's yaw). The curved ramp stays as the part you see and ride. |
-| `tools/ue_mcp/plan_crest_jumps.py` | planner | For each hill of `course.HILLS`: searches ramp position (in the valley), aim, angle and speed so the flight stays ≥ 4 m above the terrain until the top and lands on the hill's **far descent**, < 8 m from the racing line, **with the stick held or released** (air control adds ≈ 440 cm/s² of horizontal speed). Prefers soft landings. Writes `art/heightmaps/jumps.json`. |
+| `tools/ue_mcp/plan_crest_jumps.py` | planner | For each hill of `course.HILLS`: searches ramp position (in the valley), aim, angle and speed so the flight stays ≥ 4 m above the terrain until the top and lands on the hill's **far descent**, < 8 m from the racing line, **with the stick held or released** (air control adds ≈ 440 cm/s² of horizontal speed). Prefers soft landings. Writes `art/heightmaps/jumps.json`. Two more rules (Dec 18): the jump's boost pad must lie on ground pitched ≤ 5° (`MAX_PAD_PITCH_DEG`), and a landing must leave the next hill a ramp start with such a pad (+ 60 m runout). |
 | `build_course.py` | level | Per jump (`Course/Jumps/JumpN`): curved ramp, launch trigger, small boost pad (scale 1, 6000 cm/s) 15 m before the ramp on its axis, ring arc along the planned flight. Removed: old big jump, crest jumps, downhill ramps at 672 / 1470 / 2530 m. |
 
 Bugs found and fixed on the way (each one was hiding behind the previous one):
@@ -709,6 +709,29 @@ to high route A's spring: moved to the other side) and later runs touch no hazar
 when the autopilot hits jump 5's boost pad (1405 m), the runner flies ≈ 320 m instead of ≈ 160 m, then misses high
 route B's spring 1 and gets stuck at 2236 m. The same happens with every hazard removed from the level (checked: 1 run
 finished in 69.8 s, 1 stuck at 2236 m), so the perfect run only finishes when that pad is missed.
+
+### Jump 5 overshoot fixed (Dec 18)
+
+**Cause (real gameplay, not the autopilot):** `plan_crest_jumps.py` plans the hills in order, and a ramp may only
+start 60 m after the previous landing. Jump 4 landed at 1330 m, so jump 5's ramp started at 1420 m, 70 m up the climb,
+and its boost pad lay on a 24° slope. `BP_BoostPad` keeps the vertical speed, so on that slope the pad threw the runner
+into the air: it took off **at the pad** and flew over the 1.15 m ramp and its `BP_LaunchRamp` trigger (≈ 7500 cm/s at
+24° → lands ≈ 1730 m, as seen). Then the autopilot reached high route B late, missed spring 1 and kept holding the
+route's axis into its slab (stuck at 2236 m).
+
+**Fixes:**
+- `plan_crest_jumps.py`: a jump's boost pad must lie on ground pitched ≤ 5° (`MAX_PAD_PITCH_DEG`, `pad_pitch_deg`), and
+  a landing must leave the next hill a ramp start with such a pad (`latest_flat_ramp_start` − 60 m runout). Re-planned:
+  jumps 1–2 and 6–9 unchanged; jump 3 → ramp 860 m, lands 1060–1070; jump 4 → ramp 1130 m, lands 1290–1310; jump 5 →
+  ramp 1370 m (pad 1355 m, flat), 34° at 5250 cm/s, lands 1560–1590 m. `build_course.py` reads `PAD_BEFORE_RAMP_CM`
+  from the planner (one source). Spike strip 2 moved 1350 → 1645 m (it was now 5 m from jump 5's pad).
+- `test_perfect_run.py`: when the runner passes a high route's spring 1 without touching it (still on the ground 3 m
+  past it, closest pass > 1.5 m), the autopilot gives the route up and rides the ground jump, as a player would. The
+  report prints "GIVEN UP".
+
+**Measured** (`test_perfect_run.py`, 3 runs in a row on the final layout): all finish, race clock 66.1 / 69.7 / 64.8 s;
+jump 5 lands on its descent (≈ 1587 m) every run, with or without its pad; route B completed once (12.4 s from spring 1
+to the bottom of hill 8), given up the other times.
 
 ## Level design notes
 

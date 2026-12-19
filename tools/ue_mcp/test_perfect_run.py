@@ -8,7 +8,8 @@
   It only turns the runner (look_at): moving it would snap it back to where it was one poll ago (that is what lost
   the runner at 335 m in an earlier version: snapped back into a ramp, it fell through the world).
 - High routes (art/heightmaps/high_routes.json): the autopilot takes them, as a skilled player would. It aims at
-  spring 1 instead of the jump's boost pad, then holds the route's axis until the drop has landed. With --ground it
+  spring 1 instead of the jump's boost pad, then holds the route's axis until the drop has landed. If it passes
+  spring 1 without touching it, it gives the route up (as a player would) and rides the ground jump. With --ground it
   ignores them and rides the ground path, so the two runs can be compared (time from each route's spring 1 to the
   bottom of the descent it lands on).
 - Report: finish time, speed every 100 m, boost pads hit or missed, every jump (take-off, flight, landing point vs
@@ -34,6 +35,9 @@ PAD_APPROACH_M = 120         # start following a pad's axis this far before it
 AXIS_LOOKAHEAD_S = 0.6       # after a jump pad: target this far ahead (seconds of travel, at least 25 m) on its axis
 STEER_GAIN, STEER_MAX_DEG = 2.0, 60.0
 PAD_HIT_CM = 120             # runner centre passed closer than this to the pad centre = pad hit
+SPRING_HIT_CM = 150          # same for a high route's spring 1 (scale 2: 2.4 m trigger)
+SPRING_PASSED_CM = 300       # this far past spring 1 along the route's axis without a hit = spring missed
+SPRING_NEAR_M = 40           # ... checked only within this course distance of the spring
 T = "ConfigSettingsToolset.ConfigSettingsToolset"
 PERF = {"containerName": "Editor", "categoryName": "General", "sectionName": "EditorPerformanceSettings"}
 
@@ -71,7 +75,8 @@ def point_at(s):
 
 
 def find_pads():
-    """Boost pads of the level (editor world): label, x, y, yaw, course distance, and for a jump pad the landing s."""
+    """Boost pads of the level (editor world) on the ground path: label, x, y, yaw, course distance, and for a jump
+    pad the landing s (the autopilot follows the ramp's axis until then)."""
     pads = []
     for a in must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],
                   "actor_type": ref("/Game/Game/World/BP_BoostPad.BP_BoostPad_C")}), "pads", show=0):
@@ -85,13 +90,36 @@ def find_pads():
         n = int(label.split("_")[1][4:]) if label.startswith("Course_Jump") else None
         pads.append(dict(label=label, x=x, y=y, yaw=tr["rotation"]["yaw"], s=along(x, y)[0],
                          hold_until=JUMPS[n - 1]["land_s"] if n else None))
-    if not GROUND_ONLY:
-        for r in ROUTES:       # spring 1 is the target instead of the boost pads of the jumps the route flies over
-            end = r["drop"]["land_s"][1]
-            pads = [p for p in pads if not r["entry_s"] - 5 <= p["s"] <= end]
-            pads.append(dict(label=f"HighRoute{r['name']}_Spring1", x=r["origin"][0], y=r["origin"][1], yaw=r["yaw_deg"],
-                             s=float(r["entry_s"]), hold_until=end))
     return sorted(pads, key=lambda p: p["s"])
+
+
+def with_routes(ground_pads, routes):
+    """Autopilot targets when taking these high routes: each route's spring 1 replaces the boost pads of the jumps
+    the route flies over, and the route's axis is held until its drop has landed."""
+    pads = list(ground_pads)
+    for r in routes:
+        end = r["drop"]["land_s"][1]
+        pads = [p for p in pads if not r["entry_s"] - 5 <= p["s"] <= end]
+        pads.append(dict(label=f"HighRoute{r['name']}_Spring1", x=r["origin"][0], y=r["origin"][1], yaw=r["yaw_deg"],
+                         s=float(r["entry_s"]), hold_until=end, route=r))
+    return sorted(pads, key=lambda p: p["s"])
+
+
+def missed_spring(pads, s, prev, cur, airborne):
+    """The high route whose spring 1 the runner (at course distance s) just passed without touching it (prev, cur:
+    (x, y) of the last two polls), or None. Missed = still on the ground past the spring, having passed it wide (a
+    touch at the trigger's edge counts: the spring throws the runner into the air). Closest pass is measured on the segment between polls (the runner moves
+    metres per poll); only checked near the spring, where its axis matters."""
+    for p in pads:
+        if "route" not in p or not p["s"] - SPRING_NEAR_M <= s <= p["s"] + SPRING_NEAR_M:
+            continue
+        h = math.radians(p["yaw"])
+        p.setdefault("closest", 1e9)
+        p["closest"] = min(p["closest"], seg_dist(*prev, *cur, p["x"], p["y"]))
+        past = (cur[0] - p["x"]) * math.cos(h) + (cur[1] - p["y"]) * math.sin(h)
+        if past > SPRING_PASSED_CM and p["closest"] > SPRING_HIT_CM and not airborne:
+            return p["route"]
+    return None
 
 
 def time_at(samples, s):
@@ -125,8 +153,10 @@ def facing_yaw(x, y, target, vel):
     return have + max(-STEER_MAX_DEG, min(STEER_MAX_DEG, STEER_GAIN * err))
 
 
-def main(pads):
-    samples = []
+def main(ground_pads):
+    """One Play run. Returns the samples, the rings / race clock text, and the high routes given up (spring 1 missed)."""
+    samples, routes = [], [] if GROUND_ONLY else list(ROUTES)
+    pads, given_up = with_routes(ground_pads, routes), []
     if json.loads(ue.call("Editor", "IsPIERunning", {})[0])["returnValue"]:
         ue.call("Editor", "StopPIE", {})
     ue.call("Editor", "StartPIE", {"options": {"WarmupSeconds": 0.5}})
@@ -159,6 +189,11 @@ def main(pads):
             samples.append((time.time() - t0, s, speed, off, p["MovementMode"] == "MOVE_Falling", l["z"], l["x"], l["y"], hit))
             if s >= LENGTH - 15:
                 break
+            missed = missed_spring(pads, s, samples[-2][6:8], (l["x"], l["y"]), samples[-1][4]) if len(samples) > 1 else None
+            if missed:                   # missed spring 1: ride the ground jump instead of holding the route's axis
+                routes.remove(missed)
+                given_up.append((missed["name"], next(p for p in pads if p.get("route") is missed)["closest"] / 100))
+                pads = with_routes(ground_pads, routes)
             yaw = math.radians(facing_yaw(l["x"], l["y"], steer_target(s, l["x"], l["y"], speed, pads),
                                           [float(v.get(k, v.get(k.upper(), 0))) for k in ("x", "y")]))
             ue.call("Actor", "look_at", {"actor": char, "target": {"x": l["x"] + math.cos(yaw) * 10000,
@@ -173,7 +208,7 @@ def main(pads):
             rings = "?"
     finally:
         ue.call("Editor", "StopPIE", {})
-    return samples, rings
+    return samples, rings, given_up
 
 
 def seg_dist(ax, ay, bx, by, px, py):
@@ -182,7 +217,7 @@ def seg_dist(ax, ay, bx, by, px, py):
     return math.hypot(ax + dx * t - px, ay + dy * t - py)
 
 
-def report(samples, rings, pads):
+def report(samples, rings, pads, given_up):
     finished = samples[-1][1] >= LENGTH - 15
     total = samples[-1][0]
     print(f"\n=== PERFECT RUN: {'finished' if finished else 'NOT finished'} in {total:.1f} s, "
@@ -218,7 +253,8 @@ def report(samples, rings, pads):
                 after = samples[j + 1][2]
                 land = samples[j + 1][1]
                 hill = next((J for J in JUMPS if J["s0"] - 10 <= samples[i][1] <= J["hill_top_s"]), None)
-                route = None if GROUND_ONLY else next((r for r in ROUTES if r["entry_s"] - 5 <= samples[i][1] <= r["drop"]["land_s"][1]), None)
+                route = None if GROUND_ONLY else next((r for r in ROUTES if r["entry_s"] - 5 <= samples[i][1] <= r["drop"]["land_s"][1]
+                                                       and all(name != r["name"] for name, _ in given_up)), None)
                 where = f" (high route {route['name']})" if route else "" if hill is None else (" ON the descent" if hill["hill_top_s"] < land < hill["descent_bottom_s"]
                                                  else f" NOT on the descent ({hill['hill_top_s']}-{hill['descent_bottom_s']} m)")
                 print(f"   at {samples[i][1]:5.0f} m: take-off {before:5.0f}, flight {dist:4.0f} m, lands {land:5.0f} m{where}, "
@@ -227,7 +263,11 @@ def report(samples, rings, pads):
         else:
             i += 1
     print(f"\nhigh routes ({'IGNORED: ground path' if GROUND_ONLY else 'taken'}), time from spring 1 to the bottom of the descent:")
+    for name, dist in given_up:
+        print(f"   route {name}: GIVEN UP, spring 1 missed by {dist:.1f} m (rode the ground jump instead)")
     for r in ROUTES:
+        if any(name == r["name"] for name, _ in given_up):
+            continue
         a, b = time_at(samples, r["entry_s"]), time_at(samples, r["descent_bottom_s"])
         if a is None or b is None:
             continue
@@ -261,10 +301,11 @@ if __name__ == "__main__":
     ue.call(T, "SetSectionProperties", {**PERF, "propertiesJson": json.dumps({"bThrottleCPUWhenNotForeground": False})})
     run_script("debug_auto_roll.py", "on")
     try:
-        pads = find_pads()
-        samples, rings = main(pads)
+        ground_pads = find_pads()
+        samples, rings, given_up = main(ground_pads)
     finally:
         run_script("debug_auto_roll.py", "off")
         ue.call(T, "SetSectionProperties", {**PERF, "propertiesJson": json.dumps({"bThrottleCPUWhenNotForeground": throttle})})
-    report(samples, rings, pads)
+    springs = with_routes([], [] if GROUND_ONLY else ROUTES)
+    report(samples, rings, sorted(ground_pads + springs, key=lambda p: p["s"]), given_up)
 

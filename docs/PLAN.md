@@ -64,7 +64,7 @@ Feedback was: the perfect run was bad; boost pads must stay small; jumps must cl
 4. ✅ **Perfect run**: autopilot aims at each pad; the "runner lost at 335 m" was the autopilot teleporting it. Fixed on the way: speed cap braking every launch in the air, ramp supports poking through steep ramps, boost pads blocking the runner. Result: run finishes in ≈ 68 s, all 9 jumps land on their descent (80–96 % of the air speed kept). Hand play-test: "feels great, playing well feels rewarded".
 
 Known issues (next):
-- **Jump 5 (32 m hill)**: its ramp starts at 1420 m, 70 m up the climb, so its boost pad lies on the steep slope (pitched 24°). Hitting that pad throws the runner off *before* the launch trigger: it flew 320 m and landed 134 m off the line in the last perfect run. Jump 4's ramp (1150 m) is also 40 m up its climb. Fix ready to try: in `plan_crest_jumps.py`, only allow ramps up to ~20 m past the valley's low point (jumps 1–3 and 6–9 stay identical, the planner is deterministic), then rebuild.
+- ~~**Jump 5 (32 m hill)**: its boost pad lay on a 24° climb and threw the runner over the ramp.~~ Fixed Dec 18: the planner keeps every jump's pad on flat ground (see ARCHITECTURE, "Jump 5 overshoot fixed").
 - The autopilot hits only a few pads, and can't complete a high route yet (so the time saved by a high route isn't measured) (it lands 50–80 m before each one, 30–50° off its axis; a human does better).
 - A 12 % dip on the pump-wave rollers at ≈ 1750 m.
 - `BP_Ring`'s visual mesh also blocks (collision preset `BlockAllDynamic`), like the boost pads did.

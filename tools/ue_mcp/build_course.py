@@ -100,8 +100,9 @@ SPIKES, BOULDER = "/Game/Game/World/BP_Hazard_Spikes", "/Game/Game/World/BP_Haza
 # Spike strips (6 m x 2 m) beside the racing line, on either side: (course distance m, offset m, + = left).
 # The centre (ring line) stays clear; cutting a corner or drifting wide is the risk. Kept >= 40 m away from boost
 # pads and jump ramps (the autopilot aims at those) and away from the checkpoints' respawn spots.
-# Also off the way to the high routes' spring 1 (left of jumps 1 and 7).
-SPIKE_STRIPS = ((240, -7), (1350, -7), (1680, 7), (1840, -7), (2690, -7), (2960, 7), (3160, -7))
+# Also off the way to the high routes' spring 1 (left of jumps 1 and 7). Strip 2 moved from 1350 m when jump 5's pad
+# moved to 1355 m (Dec 18).
+SPIKE_STRIPS = ((240, -7), (1645, -7), (1680, 7), (1840, -7), (2690, -7), (2960, 7), (3160, -7))
 # Boulders rolling back and forth across the lane on three long descents (course distance m).
 BOULDER_CROSSINGS_M, BOULDER_HALF_PATH_M, BOULDER_RADIUS_CM = (180, 1760, 3080), 12, 130
 
@@ -175,7 +176,8 @@ for n, sc in enumerate(BIG_CRESTS, 1):
 # The pad is on the ramp's axis, normal size: hitting it is the skill, the ramp works without it.
 # (Replaces the old big jump, crest jumps and the downhill ramps at 672 / 1470 / 2530 m, which the jumps now fly over.)
 JUMPS = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "art", "heightmaps", "jumps.json")))["jumps"]
-LAUNCH, JUMP_BOOST_SPEED, PAD_BEFORE_RAMP_CM = "/Game/Game/World/BP_LaunchRamp", 6000.0, 1500
+LAUNCH, JUMP_BOOST_SPEED = "/Game/Game/World/BP_LaunchRamp", 6000.0
+PAD_BEFORE_RAMP_CM = PLAN.PAD_BEFORE_RAMP_CM      # the planner checks the ground under the pad is near-flat
 TRIGGER_BACK_CM, TRIGGER_DOWN_CM = 100, 100     # trigger box starts 1 m below the lip and ends at it
 
 
