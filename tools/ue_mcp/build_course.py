@@ -125,15 +125,45 @@ def place_hazards():
         start, end = side(cx, cy, hd, -BOULDER_HALF_PATH_M), side(cx, cy, hd, BOULDER_HALF_PATH_M)
         path_ground = max(L.ground_z(*side(cx, cy, hd, d)) for d in range(-BOULDER_HALF_PATH_M, BOULDER_HALF_PATH_M + 1, 2))
         b = L.place(BOULDER, f"Course_Hazard_Boulder_{n}", folder, (*start, path_ground + BOULDER_RADIUS_CM - 20), (0, hd, 0), material=None)
-        travel = must(ue.call("Actor", "get_components", {"actor": b, "component_type": ue.ref("/Script/Engine.InterpToMovementComponent")}), "travel", show=0)[0]
-        must(ue.call("Obj", "set_properties", {"instance": travel, "values": json.dumps({"ControlPoints": [
-            {"PositionControlPoint": {"X": 0, "Y": 0, "Z": 0}, "bPositionIsRelative": True},
-            {"PositionControlPoint": {"X": end[0] - start[0], "Y": end[1] - start[1], "Z": 0}, "bPositionIsRelative": True}]})}),
-            f"boulder {n} path", show=0)
+        set_back_and_forth(b, start, end)
+
+
+def set_back_and_forth(actor, start, end):
+    """Write the path of an actor's InterpToMovement (boulder, enemy): from where it stands (start) to end and back.
+    Control points are world-axis offsets (engine rule), so each placed actor gets its own."""
+    travel = must(ue.call("Actor", "get_components", {"actor": actor, "component_type": ue.ref("/Script/Engine.InterpToMovementComponent")}), "travel", show=0)[0]
+    must(ue.call("Obj", "set_properties", {"instance": travel, "values": json.dumps({"ControlPoints": [
+        {"PositionControlPoint": {"X": 0, "Y": 0, "Z": 0}, "bPositionIsRelative": True},
+        {"PositionControlPoint": {"X": end[0] - start[0], "Y": end[1] - start[1], "Z": 0}, "bPositionIsRelative": True}]})}),
+        "path", show=0)
+
+
+THORNBUG = "/Game/Game/World/BP_Enemy_Thornbug"
+# B9: thorny bugs patrolling 8 m across the ring line on descents (where you roll anyway): roll into one (or land on
+# it) to bounce off it, touch it standing up and it hits you. Away from hazards, pads, ramps and checkpoints.
+ENEMY_PATROLS_M, ENEMY_HALF_PATROL_M = (120, 1720, 1805, 3000, 3120), 4
+
+
+def place_enemies():
+    """BP_Enemy_Thornbug on the ground facing up the course (thorns towards the runner), patrolling across the lane.
+    Replaces older ones (labels Course_Enemy_*)."""
+    for a in must(ue.call("Scene", "find_actors", {"name": "Course_Enemy", "tag": "", "collision_channels": []}), "old", show=0) or []:
+        ue.call("Scene", "remove_from_scene", {"actor": a})
+    for n, s_m in enumerate(ENEMY_PATROLS_M, 1):
+        cx, cy, _, hd = at(s_m)
+        start, end = side(cx, cy, hd, -ENEMY_HALF_PATROL_M), side(cx, cy, hd, ENEMY_HALF_PATROL_M)
+        ground = max(L.ground_z(*side(cx, cy, hd, d)) for d in range(-ENEMY_HALF_PATROL_M, ENEMY_HALF_PATROL_M + 1))
+        bug = L.place(THORNBUG, f"Course_Enemy_Thornbug_{n}", "Course/Enemies", (*start, ground), (0, hd + 180, 0), material=None)
+        set_back_and_forth(bug, start, end)
 
 
 if "--hazards-only" in sys.argv:         # python build_course.py --hazards-only : add/move the hazards only
     place_hazards()
+    must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
+    sys.exit()
+
+if "--enemies-only" in sys.argv:         # python build_course.py --enemies-only : add/move the enemies only
+    place_enemies()
     must(ue.call("Asset", "save_assets", {"asset_paths": []}), "save")
     sys.exit()
 
@@ -285,6 +315,7 @@ for k in range(10):
 place_finish_line()
 place_checkpoints()
 place_hazards()
+place_enemies()
 
 # ---------------- player start on the summit pad, facing down the course
 ps = must(ue.call("Scene", "find_actors", {"name": "", "tag": "", "collision_channels": [],

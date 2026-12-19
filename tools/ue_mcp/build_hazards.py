@@ -4,7 +4,8 @@ Creates (or updates) and wires:
   PDA_HitConfig (Game/World) + DA_Hit_Default (Game/Data)   how much a hit costs: speed kept, knock-up, invulnerability
   AC_HitReceiver (Game/World)  capability component on the runner: ReceiveHit(Source) slows its owner down, knocks it
                                up a little, then ignores hits for InvulnerableSeconds. Dispatcher OnHit(Source).
-  BP_HazardBase  (Game/World)  any of its components touching an actor with an AC_HitReceiver hits it. No shape itself.
+  BP_HazardBase  (Game/World)  any of its components touching an actor with an AC_HitReceiver hits it, unless the hook
+                               TryDefeat (false here; enemies override it) says the hazard was beaten. No shape itself.
   BP_Hazard_Spikes   child: a warning plate with two rows of red spikes (static).
   BP_Hazard_Boulder  child: a 2.6 m ball that rolls back and forth across the lane (engine InterpToMovement:
                      no graph, no Tick). Its path (ControlPoints) is set per placed boulder.
@@ -87,14 +88,21 @@ RECEIVER_FUNCTIONS = {
 '''),
 }
 
-# Any component of the hazard touching an actor that carries an AC_HitReceiver hits it.
+# Any component of the hazard touching an actor that carries an AC_HitReceiver hits it, unless the hazard is defeated
+# first. TryDefeat is a hook (template method, like BP_AbilityBase): plain hazards can't be beaten; an enemy child
+# overrides it (BP_Enemy_Thornbug, built by build_enemies.py).
 BASE_HANDLE = r'''
 (fn HandleOverlap (OtherActor)
-  (bind receiver (Utilities|Casting|CastToAC_HitReceiver
-                   :Object (Actor|GetComponentbyClass :self OtherActor :ComponentClass "/Game/Game/World/AC_HitReceiver.AC_HitReceiver_C"))
-    (:then
-      (Class|ACHitReceiver|ReceiveHit :self receiver :Source self))
-    (:CastFailed)))
+  (if (not (CallFunction|TryDefeat :OtherActor OtherActor))
+    (bind receiver (Utilities|Casting|CastToAC_HitReceiver
+                     :Object (Actor|GetComponentbyClass :self OtherActor :ComponentClass "/Game/Game/World/AC_HitReceiver.AC_HitReceiver_C"))
+      (:then
+        (Class|ACHitReceiver|ReceiveHit :self receiver :Source self))
+      (:CastFailed))))
+'''
+BASE_TRY_DEFEAT = '''
+(fn TryDefeat (OtherActor)
+  (return false))
 '''
 BASE_EVENTS = '''
 (event Collision|EventActorBeginOverlap
@@ -139,10 +147,12 @@ def build_receiver():
 def build_base():
     bp = K.create_bp(WORLD, "BP_HazardBase", "/Script/Engine.Actor")
     K.add_function(bp, BASE, "HandleOverlap", [("OtherActor", "/Script/Engine.Actor", "object")])
+    K.add_function(bp, BASE, "TryDefeat", [("OtherActor", "/Script/Engine.Actor", "object")], [("bDefeated", "bool")])
     ue.call("BP", "compile_blueprint", {"blueprint": bp})
+    dsl.write(BASE + ":TryDefeat", BASE_TRY_DEFEAT)
     dsl.write(BASE + ":HandleOverlap", BASE_HANDLE)
     dsl.write(BASE + ":EventGraph", BASE_EVENTS)
-    for g in ("HandleOverlap", "EventGraph"):
+    for g in ("TryDefeat", "HandleOverlap", "EventGraph"):
         K.arrange(f"{BASE}:{g}")
     K.compile_bp(bp, "BP_HazardBase")
 

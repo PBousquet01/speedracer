@@ -20,6 +20,7 @@ Run everything from this folder: `python <script>.py`.
 | Script | What it checks |
 |---|---|
 | `check_all.py` | Compiles every Blueprint and widget in `/Game/Game` with warnings as errors. Should print `0`. |
+| `test_enemies.py` | `L_OpenWorld` (part 4, B9): landing on a bug beats it and bounces the runner, touching one standing up is a hit, rolling sets `AC_AttackState`, rolling into a bug beats it (4 checks). Switches `debug_auto_roll` on and off itself. |
 | `test_hazards.py` | `L_OpenWorld` (part 4, B7–B8): a spike strip costs about half the speed and hops the runner up, a second touch during the grace period is ignored, the grace period ends after `InvulnerableSeconds`, a boulder moves by itself and touching it is a hit (5 checks). |
 | `test_race.py` | `L_OpenWorld`: countdown freezes the runner, GO releases it, the HUD clock / speed / ring counter update, checkpoint 1 is recorded (HUD message), the out-of-bounds net respawns the runner there, the finish line stops the clock and shows the results (8 checks). |
 | `test_slope.py` | (L_Sandbox) Same start speed on flat ground / downhill / uphill (20° ramp). |
@@ -52,6 +53,8 @@ Run everything from this folder: `python <script>.py`.
 | `build_checkpoints.py` | Checkpoints (part 4, A3): `AC_CheckpointTracker`, `BP_Checkpoint`, `BP_OutOfBounds`, `IA_RespawnAtCheckpoint` (+ `IMC_Runner` keys), the runner's `CheckpointTracker` component and input routing. Run before `build_race.py hud`. A new input action is only usable by the graph tools after an editor restart: the script says so and skips the routing. |
 | `build_course.py --checkpoints-only` | Adds or moves only the 5 checkpoints (with marker towers) and the out-of-bounds net. |
 | `build_hazards.py` | Hazards (part 4, B7–B8): `PDA_HitConfig` + `DA_Hit_Default`, `AC_HitReceiver` (+ the runner's `HitReceiver` component), `BP_HazardBase` and its children `BP_Hazard_Spikes` / `BP_Hazard_Boulder`, materials `MI_Hazard_*`. Safe to re-run. |
+| `build_enemies.py` | Enemies (part 4, B9), after `build_hazards.py`: `AC_AttackState` (+ the runner's `AttackState` component, + `BP_Ability_SpinBall.SetOwnerAttacking` called from its `OnActivated` / `OnEnded`), `PDA_EnemyConfig` + `DA_Enemy_Thornbug`, `BP_Enemy_Thornbug`, materials `MI_Enemy_*`. Safe to re-run. |
+| `build_course.py --enemies-only` | Adds or moves only the 5 thornbugs (labels `Course_Enemy_*`). |
 | `build_course.py --hazards-only` | Adds or moves only the hazards (7 spike strips beside the racing line, 3 boulders crossing the lane; labels `Course_Hazard_*`). |
 | `build_course.py --finish-only` | Adds or moves only `Course_FinishLine` (`BP_FinishLine`, always loaded), without rebuilding the course. |
 | `build_race.py [steps]` | Race structure and HUD (part 4, A1–A2): `PDA_RaceConfig` + `DA_Race_OpenWorld`, `BP_FinishLine`, `BP_RaceGameState`, `WBP_Countdown`, `WBP_Results`, `WBP_HUD`, `BP_RunnerHUD`, game mode classes. Safe to re-run (graphs rewritten, widgets and HUD rebuilt). Details in the script's docstring. |

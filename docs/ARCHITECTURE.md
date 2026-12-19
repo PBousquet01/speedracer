@@ -18,10 +18,12 @@ BP_RunnerGameMode ──spawns──▶ BP_RunnerCharacter   (child of the templ
                                  ├─ SpinBallVisual : StaticMeshComponent (sphere, hidden, tag "SpinBallVisual")
                                  ├─ SpeedCamera : AC_SpeedCamera ── reads DA_SpeedCamera_Default ── drives CameraBoom length + FollowCamera FOV
                                  ├─ RingCollector : AC_RingCollector ── RingCount, OnRingCountChanged
-                                 └─ HitReceiver : AC_HitReceiver ── slows the runner on a hit, OnHit
+                                 ├─ HitReceiver : AC_HitReceiver ── slows the runner on a hit, OnHit
+                                 └─ AttackState : AC_AttackState ── "attacking now?" (spin ball on/off), read by enemies
 
 World objects (Game/World) ── know only engine Character / AC_RingCollector ── BP_Spring, BP_BoostPad, BP_Ring, BP_FinishLine
-BP_HazardBase (BP_Hazard_Spikes, BP_Hazard_Boulder) ── know only ─▶ AC_HitReceiver (on the runner, reads DA_Hit_Default) ── OnHit
+BP_HazardBase (BP_Hazard_Spikes, BP_Hazard_Boulder, BP_Enemy_Thornbug) ── know only ─▶ AC_HitReceiver (on the runner, reads DA_Hit_Default) ── OnHit
+BP_Enemy_Thornbug ── reads ─▶ AC_AttackState (on the runner) ◀── switched on/off by BP_Ability_SpinBall
 
 Race (part 4): BP_RaceGameState ── listens to ─▶ BP_FinishLine.OnRunnerCrossed ── reads ─▶ DA_Race_OpenWorld (PDA_RaceConfig)
                  └─ dispatchers OnCountdownTick / OnRaceStarted / OnRaceFinished ─▶ BP_RunnerHUD ─▶ WBP_Countdown, WBP_Results
@@ -693,13 +695,14 @@ the risk is cutting corners or drifting wide; boulders cross the ring line and m
 
 | Member | Kind | Tooltip text |
 |---|---|---|
-| `BP_HazardBase.HandleOverlap(OtherActor)` | function | Actors carrying an AC_HitReceiver are hit by this hazard. |
+| `BP_HazardBase.HandleOverlap(OtherActor)` | function | Unless TryDefeat says the hazard was beaten, actors carrying an AC_HitReceiver are hit by this hazard. |
+| `BP_HazardBase.TryDefeat(OtherActor) → bDefeated` | function (hook, B9) | Override in a child that can be beaten (enemies). Base: always false, a plain hazard can't be beaten. |
 | `BP_Hazard_Spikes.Plate` | Static mesh | Warning plate under the spikes. Look only (no collision). |
 | `BP_Hazard_Spikes.Spike_R_C` | Static mesh (×12) | One spike. Overlaps pawns: touching it is a hit. |
 | `BP_Hazard_Boulder.Body` | Static mesh | The boulder. Overlaps pawns: touching it is a hit. |
 | `BP_Hazard_Boulder.Travel` | InterpToMovement | Moves the boulder back and forth across the lane. Control points are world-axis offsets, set per placed boulder. |
 
-**Comment box** in `BP_HazardBase`: `EventGraph`: "Any component of a child (spike, boulder) touching an actor starts this: children only add shapes, never graphs." `HandleOverlap`: "Only actors carrying an AC_HitReceiver react: no dependency on our runner class."
+**Comment box** in `BP_HazardBase`: `EventGraph`: "Any component of a child (spike, boulder) touching an actor starts this: children only add shapes, never graphs." `HandleOverlap`: "Template method: ask TryDefeat first, hit otherwise. Only actors carrying an AC_HitReceiver are hit: no dependency on our runner class."
 
 **Tested** (`test_hazards.py`, 5/5): runner sent into spike strip 1 at 30 m/s → ≈ 10 m/s 0.25 s later (half, plus
 ground friction) and moving up; dropped back on the strip at once → no new hop; grace period over after 1 s; boulder 1
@@ -732,6 +735,92 @@ route's axis into its slab (stuck at 2236 m).
 **Measured** (`test_perfect_run.py`, 3 runs in a row on the final layout): all finish, race clock 66.1 / 69.7 / 64.8 s;
 jump 5 lands on its descent (≈ 1587 m) every run, with or without its pad; route B completed once (12.4 s from spring 1
 to the bottom of hill 8), given up the other times.
+
+## Enemies to bounce on (part 4, task B9)
+
+**Thornbugs patrol across the ring line on five descents. Roll into one (spin ball) or land on it and it pops: you
+bounce up and keep your speed. Touch it standing up and it's a normal hit (half speed, hop, 1 s grace).** That gives
+the spin ball a use beyond going fast. Built by `tools/ue_mcp/build_enemies.py` (after `build_hazards.py`); placed by
+`build_course.py` (`--enemies-only` for just these).
+
+| Asset | Path | Responsibility |
+|---|---|---|
+| `AC_AttackState` | `Game/World` | Capability component on the runner: "is my owner attacking right now?". `BP_Ability_SpinBall` switches it on when the roll starts and off when it ends. Enemies read it. |
+| `PDA_EnemyConfig` / `DA_Enemy_Thornbug` | `Game/World` / `Game/Data` | Bounce speed and stomp margin of the thornbug. **Tune it here.** |
+| `BP_Enemy_Thornbug` | `Game/World` | Child of `BP_HazardBase`: purple beetle (shell, red thorns forward and to the sides, glowing eyes) patrolling 8 m across the lane (`Patrol`, `InterpToMovement`, 1.6 s per crossing). Overrides `TryDefeat`. |
+| `MI_Enemy_Shell`, `MI_Enemy_Eye` | `Game/Art/Materials` | Instances of `M_Prop`; the thorns reuse `MI_Hazard_Spikes` (red = dangerous, everywhere). |
+
+Placement (`build_course.py`, `ENEMY_PATROLS_M`): 120, 1720, 1805, 3000 and 3120 m, facing up the course (thorns
+towards the runner), patrolling 4 m either side of the ring line, on descents where a skilled player rolls anyway.
+
+**Why this design** (oral defense):
+- *Dependency Inversion*: the enemy knows the engine `Character` (to bounce it, like `BP_Spring`) and the
+  `AC_AttackState` capability. It never knows `BP_Ability_SpinBall` or `BP_RunnerCharacter`. The spin ball only knows
+  the capability too, and does nothing if its owner has none.
+- *Why a capability flag, not the crouch state* (the spin ball crouches): reading "crouched" would be a hidden coupling
+  (a future crouch-slide would suddenly defeat enemies). The flag says what it means, and a future attack move (air
+  dash, homing dash) only has to switch it on.
+- *Template method + Liskov*: `BP_HazardBase.HandleOverlap` asks the hook `TryDefeat` first and hits otherwise. The base
+  answers false, so spikes and boulders behave exactly as before; the thornbug overrides only the hook. Same pattern as
+  `BP_AbilityBase` (lifecycle in the base, hooks in the children). The override replaces the parent's answer on purpose
+  (no Parent call: the parent only says "can't be beaten").
+- *Single Responsibility*: the bug decides whether it is beaten (`IsDefeatedBy` = attacking or stomping) and bounces
+  the runner; the receiver still owns the hit penalty; the Data Asset owns the numbers.
+- *Stomp rule*: falling **and** the runner's centre at least `StompHeightCm` (130) above the bug's base. A standing
+  runner's centre is ≈ 96 cm up and running downhill always means falling, so a lower margin would turn every
+  downhill touch into a stomp.
+
+### PDA_EnemyConfig — fields (category `Enemy`)
+
+| Field | Unit | `DA_Enemy_Thornbug` | Tooltip text |
+|---|---|---|---|
+| `BounceSpeedCmPerSec` | cm/s | 1400 | Upward speed given to the runner when it beats the enemy. The horizontal speed is kept. |
+| `StompHeightCm` | cm | 130 | A falling runner whose centre is at least this high above the enemy's base is landing on it. Higher than a standing runner (≈ 96). |
+
+### AC_AttackState
+
+| Member | Kind | Category | Tooltip text |
+|---|---|---|---|
+| `bIsAttacking` | variable (bool) | `Attack` | True while an attack move (the spin ball) is running. |
+| `SetAttacking(bAttacking)` | function | | Called by attack abilities when they start and end. |
+| `IsAttacking → bAttacking` | function (getter) | | Is the owner attacking right now? Read by enemies. |
+
+### BP_Ability_SpinBall addition
+
+| Member | Kind | Tooltip text |
+|---|---|---|
+| `SetOwnerAttacking(bAttacking)` | function | Tell the owner's AC_AttackState (if it has one) that the roll is an attack, or no longer. |
+
+Called first thing in `OnActivated` (true) and `OnEnded` (false). **Comment box** around it in both events: "The roll
+is an attack: enemies read AC_AttackState, they never know this ability."
+
+### BP_Enemy_Thornbug
+
+| Member | Kind | Category | Tooltip text |
+|---|---|---|---|
+| `EnemyConfig` | variable (`PDA_EnemyConfig`, default `DA_Enemy_Thornbug`) | `Enemy` | Bounce speed and stomp margin. Required. |
+| `Body`, `ThornFront`, `ThornLeft`, `ThornRight` | Static meshes | | The bug. Overlap pawns: touching any of them starts the contact rule. |
+| `EyeLeft`, `EyeRight` | Static meshes | | Look only (no collision). |
+| `Patrol` | InterpToMovement | | Walks the bug back and forth across the lane. Control points are world-axis offsets, set per placed bug. |
+| `TryDefeat(OtherActor) → bDefeated` | function (override) | | A Character that is attacking or landing on the bug beats it: bounce the runner, remove the bug. Anyone else: not beaten (the base then hits them). |
+| `IsDefeatedBy(Runner) → bDefeated` | function | | True if the runner is attacking or stomping. |
+| `IsRunnerAttacking(Runner) → bAttacking` | function | | Reads the runner's AC_AttackState; false if it has none. |
+| `IsRunnerStomping(Runner) → bStomping` | function | | Falling, with its centre at least StompHeightCm above the bug's base. |
+| `BounceRunner(Runner)` | function | | Launch the runner up at BounceSpeedCmPerSec, keeping its horizontal speed. |
+
+**Comment boxes**: `TryDefeat`: "Beaten = bounce the runner and disappear; not beaten = the base class hits the runner."
+`IsRunnerAttacking`: "Capability, not class: any actor with an AC_AttackState can attack." `BounceRunner`: "Z override
+only: the runner keeps its horizontal speed."
+
+**Tested** (`test_enemies.py`, 4/4, switches `debug_auto_roll` on and off itself): dropped on a bug → gone, runner
+bounced up (≈ 9 m/s 0.35 s later), not hit; touching one standing up → hit, bug still there; rolling down the first
+descent → `AC_AttackState` on; rolling into bug 1 → gone, bounced up. The test slows the bug's patrol first (its
+`Duration` set to 1000 s): a script with ~0.3 s of delay can't land on a bug walking at 5 m/s. `test_hazards.py` 5/5
+(once 4/5: the runner stopped dead at spike strip 1 right after the course rebuild, passed on the re-run),
+`test_race.py` 8/8, `check_all.py` 0.
+`test_perfect_run.py` (with the enemies) finishes: race clock 75.7 s, bounced by the bugs on the way (79 m flight off
+bug 5 at 3120 m), one hit on spike strip 4 (1840 m) 35 m after bug 3, while landing 4.5 m off the line. That pairing is
+a fair risk for a player who rolls through bug 3 off-centre; move bug 3 or strip 4 if play-testing finds it mean.
 
 ## Level design notes
 

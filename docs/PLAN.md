@@ -111,7 +111,7 @@ Do the items in this order, one at a time, with a check-in after each (CLAUDE.md
 |---|------|---------------------|
 | 7 | ✅ **Original hazards**: 7 spike strips beside the racing line (`BP_Hazard_Spikes`) and 3 boulders rolling across the lane on long descents (`BP_Hazard_Boulder`), children of `BP_HazardBase` — `build_hazards.py`, placed by `build_course.py --hazards-only` | Taking the fast line is a risk. `test_hazards.py` 5/5 |
 | 8 | ✅ **A hit costs speed** (not dropping collectibles: that is another game's signature mechanic, we stay original): `AC_HitReceiver` on the runner keeps half the speed, hops it up, then 1 s of grace — tuned in `DA_Hit_Default` | Hitting a hazard slows you down. `test_hazards.py` 5/5 |
-| 9 | **Optional enemies to bounce on** (gives the spin ball a use) | Roll into an enemy to bounce off it |
+| 9 | ✅ **Optional enemies to bounce on**: 5 `BP_Enemy_Thornbug` patrolling the descents; roll into one (spin ball → `AC_AttackState`) or land on it to bounce, touch it standing and it hits — `build_enemies.py`, placed by `build_course.py --enemies-only` | Roll into an enemy to bounce off it. `test_enemies.py` 4/4 |
 
 ### C. Show the built mechanics
 | # | Task | Result you can test |
